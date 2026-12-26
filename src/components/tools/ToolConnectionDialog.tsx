@@ -5,6 +5,7 @@ import {
   KeyRound,
   Link,
   Loader2,
+  Trash2,
 } from "lucide-react";
 
 import { Button } from "@/src/components/ui/button";
@@ -25,10 +26,15 @@ import type {
   ToolIntegration,
 } from "@/src/lib/types/tool";
 
-import { connectTool } from "@/src/lib/api/tools";
+import {
+  connectTool,
+  disconnectTool,
+  updateTool,
+} from "@/src/lib/api/tools";
 
 interface ToolConnectionDialogProps {
   tool: ToolIntegration | null;
+  mode?: "connect" | "edit";
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConnected?: () => void | Promise<void>;
@@ -36,6 +42,7 @@ interface ToolConnectionDialogProps {
 
 export function ToolConnectionDialog({
   tool,
+  mode = "connect",
   open,
   onOpenChange,
   onConnected,
@@ -45,6 +52,10 @@ export function ToolConnectionDialog({
 
   const [isConnecting, setIsConnecting] =
     useState(false);
+  const [isDisconnecting, setIsDisconnecting] =
+    useState(false);
+
+  const isBusy = isConnecting || isDisconnecting;
 
   const [error, setError] =
     useState<string | null>(null);
@@ -53,6 +64,7 @@ export function ToolConnectionDialog({
     if (!open) {
       setValues({});
       setIsConnecting(false);
+      setIsDisconnecting(false);
       setError(null);
     }
   }, [open]);
@@ -76,7 +88,7 @@ export function ToolConnectionDialog({
     setError(null);
   };
 
-  const handleConnect = async () => {
+  const handleSubmit = async () => {
     const missingRequiredField = fields.find(
       (field) =>
         field.required &&
@@ -94,17 +106,18 @@ export function ToolConnectionDialog({
       setIsConnecting(true);
       setError(null);
 
-      await connectTool(
-        tool.providerId,
-        values,
-      );
+      if (mode === "edit") {
+        await updateTool(tool.providerId, values);
+      } else {
+        await connectTool(tool.providerId, values);
+      }
 
       await onConnected?.();
 
       onOpenChange(false);
     } catch (error) {
       console.error(
-        `Failed to connect ${tool.providerId}:`,
+        `Failed to ${mode === "edit" ? "update" : "connect"} ${tool.providerId}:`,
         error,
       );
 
@@ -115,6 +128,30 @@ export function ToolConnectionDialog({
       );
     } finally {
       setIsConnecting(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    try {
+      setIsDisconnecting(true);
+      setError(null);
+
+      await disconnectTool(tool.providerId);
+      await onConnected?.();
+      onOpenChange(false);
+    } catch (error) {
+      console.error(
+        `Failed to disconnect ${tool.providerId}:`,
+        error,
+      );
+
+      setError(
+        error instanceof Error
+          ? error.message
+          : `Failed to disconnect ${tool.name}.`,
+      );
+    } finally {
+      setIsDisconnecting(false);
     }
   };
 
@@ -130,13 +167,15 @@ export function ToolConnectionDialog({
           </div>
 
           <DialogTitle>
-            Connect {tool.name}
+            {mode === "edit"
+              ? `Update ${tool.name} credentials`
+              : `Connect ${tool.name}`}
           </DialogTitle>
 
           <DialogDescription>
-            Configure {tool.name} so CloudOps AI can
-            use its available tools when investigating
-            your infrastructure.
+            {mode === "edit"
+              ? `Enter replacement credentials for ${tool.name}. Existing secrets are never shown; all required fields must be entered again.`
+              : `Configure ${tool.name} so CloudOps AI can use its available tools when investigating your infrastructure.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -166,7 +205,7 @@ export function ToolConnectionDialog({
                     event.target.value,
                   )
                 }
-                disabled={isConnecting}
+                disabled={isBusy}
                 autoComplete="off"
               />
             </div>
@@ -194,28 +233,53 @@ export function ToolConnectionDialog({
               are not persisted by this frontend.
             </span>
           </div>
+
+          {mode === "edit" && (
+            <div className="border-t pt-4">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleDisconnect()}
+                className="flex items-center gap-2 text-sm font-medium text-destructive transition-colors hover:text-destructive/80 disabled:pointer-events-none disabled:opacity-50"
+              >
+                {isDisconnecting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+
+                {isDisconnecting
+                  ? `Disconnecting ${tool.name}...`
+                  : `Disconnect ${tool.name}`}
+              </button>
+
+              <p className="mt-1 pl-6 text-xs text-muted-foreground">
+                Disconnecting will disable this integration until it is connected again.
+              </p>
+            </div>
+          )}
         </div>
 
         <DialogFooter>
           <Button
             variant="ghost"
             onClick={() => onOpenChange(false)}
-            disabled={isConnecting}
+            disabled={isBusy}
           >
             Cancel
           </Button>
 
           <Button
-            onClick={() => void handleConnect()}
-            disabled={isConnecting}
+            onClick={() => void handleSubmit()}
+            disabled={isBusy}
           >
             {isConnecting ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Connecting...
+                {mode === "edit" ? "Updating..." : "Connecting..."}
               </>
             ) : (
-              "Connect"
+              mode === "edit" ? "Update credentials" : "Connect"
             )}
           </Button>
         </DialogFooter>

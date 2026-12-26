@@ -43,6 +43,7 @@ export function ModelConnectionDialog({
 }: ModelConnectionDialogProps) {
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
+  const isOllama = provider?.id === "ollama";
 
   const {
     save,
@@ -119,15 +120,21 @@ export function ModelConnectionDialog({
 
             <div className="min-w-0">
               <DialogTitle>
-                {configured
-                  ? `Manage ${provider.name} API key`
-                  : `Connect ${provider.name}`}
+                {isOllama
+                  ? configured
+                    ? "Manage Ollama URL"
+                    : "Connect Ollama"
+                  : configured
+                    ? `Manage ${provider.name} API key`
+                    : `Connect ${provider.name}`}
               </DialogTitle>
 
               <DialogDescription className="mt-1">
-                {configured
-                  ? "Replace or remove the API key used to access this provider."
-                  : `Add an API key to discover and use ${provider.name} models.`}
+                {isOllama
+                  ? "Enter the public HTTPS base URL of your Ollama instance. The app adds the API paths automatically."
+                  : configured
+                    ? "Replace or remove the API key used to access this provider."
+                    : `Add an API key to discover and use ${provider.name} models.`}
               </DialogDescription>
             </div>
           </div>
@@ -140,11 +147,13 @@ export function ModelConnectionDialog({
 
               <div>
                 <p className="text-sm font-medium">
-                  API key connected
+                  {isOllama ? "Ollama URL connected" : "API key connected"}
                 </p>
 
                 <p className="text-xs text-muted-foreground">
-                  Your existing key is securely stored.
+                  {isOllama
+                    ? "Your URL is encrypted at rest and never shown after saving."
+                    : "Your existing key is securely stored."}
                 </p>
               </div>
             </div>
@@ -152,33 +161,40 @@ export function ModelConnectionDialog({
 
           <div className="space-y-2">
             <label
-              htmlFor={`api-key-${provider.id}`}
+              htmlFor={`provider-credential-${provider.id}`}
               className="text-sm font-medium"
             >
-              {configured
-                ? "New API key"
-                : "API key"}
+              {isOllama
+                ? "Ollama HTTPS base URL"
+                : configured
+                  ? "New API key"
+                  : "API key"}
             </label>
 
             <div className="relative">
               <Input
-                id={`api-key-${provider.id}`}
-                type={showKey ? "text" : "password"}
+                id={`provider-credential-${provider.id}`}
+                type={isOllama ? "url" : showKey ? "text" : "password"}
                 value={apiKey}
                 onChange={(event) =>
                   setApiKey(event.target.value)
                 }
                 placeholder={
-                  configured
-                    ? "Enter a new API key"
-                    : "Enter your API key"
+                  isOllama
+                    ? "https://your-tunnel.example.com"
+                    : configured
+                      ? "Enter a new API key"
+                      : "Enter your API key"
                 }
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 disabled={isBusy}
                 autoComplete="off"
                 className="h-10 pr-10"
               />
 
-              <Button
+              {!isOllama && <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
@@ -198,12 +214,13 @@ export function ModelConnectionDialog({
                 ) : (
                   <Eye className="h-4 w-4" />
                 )}
-              </Button>
+              </Button>}
             </div>
 
             <p className="text-xs leading-5 text-muted-foreground">
-              Your key is encrypted before being stored and
-              is never displayed after it is saved.
+              {isOllama
+                ? "Only public HTTPS hostnames are accepted. Do not include a path, credentials, query string, or port. The URL is encrypted before storage."
+                : "Your key is encrypted before being stored and is never displayed after it is saved."}
             </p>
           </div>
 
@@ -228,13 +245,18 @@ export function ModelConnectionDialog({
                 )}
 
                 {deleting
-                  ? "Removing API key..."
-                  : "Remove API key"}
+                  ? isOllama
+                    ? "Removing Ollama URL..."
+                    : "Removing API key..."
+                  : isOllama
+                    ? "Remove Ollama URL"
+                    : "Remove API key"}
               </button>
 
               <p className="mt-1 pl-6 text-xs text-muted-foreground">
-                Removing the key will disable this provider
-                until it is connected again.
+                {isOllama
+                  ? "Removing the URL will disable Ollama until it is configured again."
+                  : "Removing the key will disable this provider until it is connected again."}
               </p>
             </div>
           )}
@@ -264,8 +286,12 @@ export function ModelConnectionDialog({
             {saving
               ? "Saving..."
               : configured
-                ? "Update API key"
-                : "Connect provider"}
+                ? isOllama
+                  ? "Update URL"
+                  : "Update API key"
+                : isOllama
+                  ? "Save URL"
+                  : "Connect provider"}
           </Button>
         </DialogFooter>
       </DialogContent>

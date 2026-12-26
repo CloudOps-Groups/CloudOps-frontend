@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleDot,
   Loader2,
+  Pencil,
   Plug,
   Wrench,
 } from "lucide-react";
@@ -24,10 +25,7 @@ import {
 
 import type { ToolIntegration } from "@/src/lib/types/tool";
 
-import {
-  disconnectTool,
-  getToolIntegrations,
-} from "@/src/lib/api/tools";
+import { getToolIntegrations } from "@/src/lib/api/tools";
 
 import { ToolConnectionDialog } from "./ToolConnectionDialog";
 
@@ -79,10 +77,10 @@ export function ToolsSelector() {
 
   const [isDialogOpen, setIsDialogOpen] =
     useState(false);
+  const [dialogMode, setDialogMode] =
+    useState<"connect" | "edit">("connect");
 
   const [isLoading, setIsLoading] = useState(true);
-  const [disconnectingId, setDisconnectingId] =
-    useState<string | null>(null);
 
   const loadTools = async () => {
     try {
@@ -120,35 +118,19 @@ export function ToolsSelector() {
       return;
     }
 
+    setDialogMode("connect");
+    setSelectedTool(tool);
+    setIsDialogOpen(true);
+  };
+
+  const handleEdit = (tool: ToolIntegration) => {
+    setDialogMode("edit");
     setSelectedTool(tool);
     setIsDialogOpen(true);
   };
 
   const handleConnected = async () => {
     await loadTools();
-  };
-
-  const handleDisconnect = async (
-    tool: ToolIntegration,
-  ) => {
-    if (tool.status !== "connected") {
-      return;
-    }
-
-    try {
-      setDisconnectingId(tool.providerId);
-
-      await disconnectTool(tool.providerId);
-
-      await loadTools();
-    } catch (error) {
-      console.error(
-        "Failed to disconnect tool:",
-        error,
-      );
-    } finally {
-      setDisconnectingId(null);
-    }
   };
 
   const handleDialogChange = (
@@ -217,25 +199,15 @@ export function ToolsSelector() {
               const isUnavailable =
                 tool.status === "not_available";
 
-              const isDisconnecting =
-                disconnectingId ===
-                tool.providerId;
-
               return (
                 <DropdownMenuItem
                   key={tool.providerId}
-                  disabled={
-                    isUnavailable ||
-                    isDisconnecting
+                  disabled={isUnavailable}
+                  onClick={() =>
+                    isConnected
+                      ? handleEdit(tool)
+                      : handleConnect(tool)
                   }
-                  onClick={() => {
-                    if (isConnected) {
-                      void handleDisconnect(tool);
-                      return;
-                    }
-
-                    handleConnect(tool);
-                  }}
                   className={[
                     "cursor-pointer p-3",
                     isUnavailable
@@ -254,9 +226,15 @@ export function ToolsSelector() {
                           {tool.name}
                         </span>
 
-                        {isConnected && (
-                          <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                        )}
+                        {isConnected ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <Pencil
+                              aria-hidden="true"
+                              className="h-3 w-3 text-muted-foreground"
+                            />
+                          </>
+                        ) : null}
                       </div>
 
                       <div className="truncate text-xs text-muted-foreground">
@@ -264,12 +242,8 @@ export function ToolsSelector() {
                       </div>
                     </div>
 
-                    {isDisconnecting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-                    ) : (
-                      <StatusIndicator
-                        status={tool.status}
-                      />
+                    {!isConnected && (
+                      <StatusIndicator status={tool.status} />
                     )}
                   </div>
                 </DropdownMenuItem>
@@ -293,6 +267,7 @@ export function ToolsSelector() {
 
       <ToolConnectionDialog
         tool={selectedTool}
+        mode={dialogMode}
         open={isDialogOpen}
         onOpenChange={handleDialogChange}
         onConnected={handleConnected}

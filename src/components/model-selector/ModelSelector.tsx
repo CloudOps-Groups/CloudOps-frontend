@@ -64,9 +64,8 @@ export function ModelSelector({
     useState<Set<string>>(new Set());
 
   const providerConfigured = selectedProvider
-    ? selectedProvider.id === "ollama" ||
-      (isConfigured(selectedProvider.id) &&
-        !invalidProviders.has(selectedProvider.id))
+    ? isConfigured(selectedProvider.id) &&
+      !invalidProviders.has(selectedProvider.id)
     : false;
 
   const {
@@ -89,9 +88,7 @@ export function ModelSelector({
 
     const firstConfiguredProvider =
       providers.find(
-        (provider) =>
-          provider.id === "ollama" ||
-          isConfigured(provider.id),
+        (provider) => isConfigured(provider.id),
       );
 
     if (firstConfiguredProvider) {
@@ -337,9 +334,8 @@ export function ModelSelector({
           ) : (
             providers.map((provider) => {
               const configured =
-                provider.id === "ollama" ||
-                (isConfigured(provider.id) &&
-                  !invalidProviders.has(provider.id));
+                isConfigured(provider.id) &&
+                !invalidProviders.has(provider.id);
 
               const active =
                 selectedProvider?.id === provider.id;
@@ -365,16 +361,16 @@ export function ModelSelector({
 
                         {configured && (
                           <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                            {provider.id === "ollama"
-                              ? "LOCAL"
-                              : "CONNECTED"}
+                            CONNECTED
                           </span>
                         )}
                       </div>
 
                       <div className="text-xs text-muted-foreground">
                         {provider.id === "ollama"
-                          ? "Local provider"
+                          ? configured
+                            ? "HTTPS endpoint configured"
+                            : "Add your public HTTPS endpoint"
                           : configured
                             ? "API key configured"
                             : "Not configured"}
@@ -412,14 +408,15 @@ export function ModelSelector({
                   {selectedProvider.name}
                 </div>
 
-                {selectedProvider.id !== "ollama" && (
-                  <Button
+                <Button
                     variant="ghost"
                     size="sm"
                     className="h-7 shrink-0 gap-1.5 whitespace-nowrap px-2"
                     aria-label={
                       providerConfigured
-                        ? `Manage ${selectedProvider.name} API key`
+                        ? selectedProvider.id === "ollama"
+                          ? "Manage Ollama URL"
+                          : `Manage ${selectedProvider.name} API key`
                         : `Connect ${selectedProvider.name}`
                     }
                     onClick={() =>
@@ -429,11 +426,14 @@ export function ModelSelector({
                     <KeyRound className="h-3.5 w-3.5 shrink-0" />
                     <span>
                       {providerConfigured
-                        ? "Manage API key"
-                        : "Connect provider"}
+                        ? selectedProvider.id === "ollama"
+                          ? "Manage URL"
+                          : "Manage API key"
+                        : selectedProvider.id === "ollama"
+                          ? "Add URL"
+                          : "Connect provider"}
                     </span>
                   </Button>
-                )}
               </div>
 
               {!providerConfigured ? (
@@ -449,8 +449,9 @@ export function ModelSelector({
                       </p>
 
                       <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                        Add an API key to discover and use
-                        models from {selectedProvider.name}.
+                        {selectedProvider.id === "ollama"
+                          ? "Add your public HTTPS Ollama base URL to discover and use your models."
+                          : `Add an API key to discover and use models from ${selectedProvider.name}.`}
                       </p>
                     </div>
                   </div>
@@ -521,8 +522,7 @@ export function ModelSelector({
         provider={connectionProvider}
         configured={
           connectionProvider
-            ? connectionProvider.id === "ollama" ||
-              isConfigured(connectionProvider.id)
+            ? isConfigured(connectionProvider.id)
             : false
         }
         open={connectionOpen}

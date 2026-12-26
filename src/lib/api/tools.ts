@@ -73,6 +73,32 @@ export async function connectTool(
   return data.connection ?? data;
 }
 
+export async function updateTool(
+  providerId: string,
+  credentials: Record<string, string>,
+): Promise<ToolConnection> {
+  const response = await apiFetch(
+    `/api/tools/${encodeURIComponent(providerId)}/connect`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ credentials }),
+    },
+  );
+
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null);
+
+    throw new Error(
+      errorBody?.error ||
+        `Failed to update ${providerId} credentials (${response.status})`,
+    );
+  }
+
+  const data = await response.json();
+
+  return data.connection ?? data;
+}
+
 export async function disconnectTool(
   providerId: string,
 ): Promise<void> {
