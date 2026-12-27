@@ -17,7 +17,7 @@ import { Label } from "@/src/components/ui/label";
 
 import type {
   AIModel,
-  AIProvider,
+  AIProviderId,
 } from "@/src/lib/types/model";
 
 interface ModelConnectionDialogProps {
@@ -222,7 +222,7 @@ export function ModelConnectionDialog({
 }
 
 function getProviderName(
-  provider: AIProvider,
+  provider: AIProviderId,
 ): string {
   switch (provider) {
     case "openai":

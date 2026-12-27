@@ -316,7 +316,6 @@ export function ModelSelector({
           side="top"
           align="end"
           sideOffset={8}
-          collisionPadding={12}
           className="w-80 max-h-[70vh] overflow-y-auto"
         >
           <DropdownMenuLabel>
