@@ -7,6 +7,9 @@ export async function signUp(
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
+    options: {
+      emailRedirectTo: window.location.origin,
+    },
   });
 
   if (error) {
