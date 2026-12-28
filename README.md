@@ -34,12 +34,12 @@ Managing cloud operations across multiple LLM providers and DevOps tools normall
 ### Primary Responsibilities & Implemented Features
 
 - **Supabase authentication**: Email/password sign-in and sign-up via `@supabase/auth-ui-react`, session restoration, client-side route protection (`AuthGuard`), and sign-out.
-- **Persistent chat workspace**: Lazy conversation creation on first message, full chat history sidebar (open, inline rename, delete), automatic title generation on new chats, and rich GFM Markdown rendering with copyable code blocks.
+- **Persistent chat workspace**: Lazy conversation creation on first message, full chat history sidebar (open, inline rename, delete), automatic title generation on new chats, streamed assistant responses with a Stop control and tool-activity indicators, and rich GFM Markdown rendering with copyable code blocks.
 - **Bring-Your-Own-Key (BYOK) LLM management**: Lists available providers from the backend, lets users add/replace/remove encrypted API keys (or Ollama public HTTPS base URLs), detects invalid-key errors, and auto-selects configured models.
 - **Schema-driven DevOps integration management**: Loads enabled integrations dynamically from the backend, renders credential forms from each integration's `connectionSchema.fields`, and supports connect, replace credentials, and disconnect flows.
 - **UI quality-of-life**: Collapsible sidebar, light/dark/system theming (`next-themes`), auto-growing composer textarea, collapsible long user prompts, smart auto-scrolling with a jump-to-bottom button, and `<think>`/`<thinking>` tag stripping on assistant responses.
 
-*Not yet implemented (present only as UI or unused stubs):* file attachment uploads (picker/preview UI only), streaming token responses, in-flight request cancellation, and dashboard/monitoring pages.
+*Not yet implemented (present only as UI or unused stubs):* file attachment uploads (picker/preview UI only) and dashboard/monitoring pages.
 
 ### Technology Stack
 
@@ -149,10 +149,10 @@ flowchart TD
 
 ### 2.3 External Service Communication
 
-- **Protocol**: Standard **REST over HTTP/HTTPS with JSON payloads** (`fetch`). There are **no WebSockets, SSE, or streaming endpoints**—chat requests await the full JSON response before updating the UI.
+- **Protocol**: Standard **REST over HTTP/HTTPS with JSON payloads** plus **SSE streaming** for chat replies (`fetch` + `ReadableStream`). There are no WebSockets; every non-streaming endpoint awaits a full JSON response.
 - **Auth propagation**: Every backend request goes through `apiFetch()` in `src/lib/api/client.ts`, which calls `supabase.auth.getSession()` and injects `Authorization: Bearer <session.access_token>` (plus `Content-Type: application/json` whenever a request `body` is present).
-- **AI request initiation**: The frontend sends chat prompts to `POST /api/chat` on `CloudOps-backend` with `{ message, chatId, model, provider }`. The backend attaches decrypted provider/tool credentials and retrieved context before forwarding to `CloudOps-ai-server`.
-- **Response rendering**: `ChatArea.tsx` receives `{ response: string }`, strips `<think>`/`<thinking>` blocks, persists the assistant message via `POST /api/chats/:chatId/messages`, and renders it via `react-markdown` + `remark-gfm`.
+- **AI request initiation**: The frontend sends chat prompts to `POST /api/chat/stream` on `CloudOps-backend` with `{ message, chatId, model, provider }` (falling back to `POST /api/chat` if streaming is unavailable). The backend attaches decrypted provider/tool credentials and retrieved context before forwarding to `CloudOps-ai-server`.
+- **Response rendering**: `streamChatMessage()` parses SSE `token`, `tool_start`, `tool_result`, `done`, and `error` events; `ChatArea.tsx` renders tokens incrementally, shows tool activity, supports cancelling via `AbortController` (keeping the partial reply), strips `<think>`/`<thinking>` blocks, persists the assistant message via `POST /api/chats/:chatId/messages`, and renders it via `react-markdown` + `remark-gfm`.
 - **Tool connections**: `ToolsSelector.tsx` loads enabled integrations from `GET /api/tools/integrations` and submits credentials directly to `POST`/`PUT`/`DELETE /api/tools/:providerId/connect`. Stored credentials are never returned to the frontend.
 
 ---

@@ -262,10 +262,12 @@ export async function deleteChat(
 
 export async function sendChatMessage(
   request: SendChatMessageRequest,
+  signal?: AbortSignal,
 ): Promise<string> {
   const response = await apiFetch("/api/chat", {
     method: "POST",
     body: JSON.stringify(request),
+    signal,
   });
 
   const data = await response.json().catch(() => null);
@@ -288,4 +290,214 @@ export async function sendChatMessage(
   }
 
   return data.response;
+}
+
+export interface StreamChatHandlers {
+  onToken?: (token: string) => void;
+  onToolStart?: (tool: {
+    id: string;
+    name: string;
+  }) => void;
+  onToolResult?: (tool: {
+    id: string;
+    name: string;
+    ok: boolean;
+  }) => void;
+}
+
+/**
+ * Send a chat message and consume the backend's SSE stream.
+ *
+ * Falls back to the original JSON endpoint if the server does not
+ * expose /api/chat/stream (older deployments) or answers with JSON.
+ */
+export async function streamChatMessage(
+  request: SendChatMessageRequest,
+  handlers: StreamChatHandlers = {},
+  signal?: AbortSignal,
+): Promise<string> {
+  const response = await apiFetch("/api/chat/stream", {
+    method: "POST",
+    body: JSON.stringify(request),
+    signal,
+  });
+
+  if (
+    response.status === 404 ||
+    response.status === 405 ||
+    response.status === 501
+  ) {
+    const fallback = await sendChatMessage(request, signal);
+    handlers.onToken?.(fallback);
+    return fallback;
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+
+    throw new Error(
+      data?.error ||
+        data?.detail ||
+        `Chat API failed with status ${response.status}`,
+    );
+  }
+
+  const contentType =
+    response.headers.get("content-type") ?? "";
+
+  if (!contentType.includes("text/event-stream")) {
+    const data = await response.json().catch(() => null);
+
+    if (
+      !data ||
+      typeof data.response !== "string"
+    ) {
+      throw new Error(
+        "Chat API returned an invalid response.",
+      );
+    }
+
+    handlers.onToken?.(data.response);
+    return data.response;
+  }
+
+  if (!response.body) {
+    throw new Error(
+      "Streaming responses are not supported by this browser.",
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const boundaryPattern = /\r?\n\r?\n/;
+  const state: { finalResponse: string | null } = {
+    finalResponse: null,
+  };
+  let buffer = "";
+  let accumulated = "";
+  let streamDone = false;
+
+  const handleEventBlock = (block: string) => {
+    const dataLines = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart());
+
+    if (dataLines.length === 0) {
+      return;
+    }
+
+    let event: {
+      type?: string;
+      content?: unknown;
+      id?: unknown;
+      name?: unknown;
+      ok?: unknown;
+      response?: unknown;
+      message?: unknown;
+    };
+
+    try {
+      event = JSON.parse(dataLines.join("\n"));
+    } catch {
+      return;
+    }
+
+    switch (event?.type) {
+      case "token": {
+        if (
+          typeof event.content === "string" &&
+          event.content.length > 0
+        ) {
+          accumulated += event.content;
+          handlers.onToken?.(event.content);
+        }
+        break;
+      }
+
+      case "tool_start": {
+        handlers.onToolStart?.({
+          id:
+            typeof event.id === "string"
+              ? event.id
+              : "",
+          name:
+            typeof event.name === "string"
+              ? event.name
+              : "tool",
+        });
+        break;
+      }
+
+      case "tool_result": {
+        handlers.onToolResult?.({
+          id:
+            typeof event.id === "string"
+              ? event.id
+              : "",
+          name:
+            typeof event.name === "string"
+              ? event.name
+              : "tool",
+          ok: event.ok !== false,
+        });
+        break;
+      }
+
+      case "done": {
+        if (typeof event.response === "string") {
+          state.finalResponse = event.response;
+        }
+        break;
+      }
+
+      case "error": {
+        throw new Error(
+          typeof event.message === "string"
+            ? event.message
+            : "AI stream failed",
+        );
+      }
+    }
+  };
+
+  try {
+    while (!streamDone) {
+      const { done, value } = await reader.read();
+
+      if (done) {
+        streamDone = true;
+        break;
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+
+      let match = boundaryPattern.exec(buffer);
+
+      while (match) {
+        const block = buffer.slice(0, match.index);
+
+        buffer = buffer.slice(
+          match.index + match[0].length,
+        );
+
+        handleEventBlock(block);
+        match = boundaryPattern.exec(buffer);
+      }
+    }
+
+    buffer += decoder.decode();
+
+    if (buffer.trim()) {
+      handleEventBlock(buffer);
+    }
+  } finally {
+    if (!streamDone) {
+      await reader.cancel().catch(() => undefined);
+    }
+
+    reader.releaseLock();
+  }
+
+  return state.finalResponse ?? accumulated;
 }
