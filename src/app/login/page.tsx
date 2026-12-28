@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Activity, ShieldCheck, Sparkles } from "lucide-react";
 import { Auth } from "@supabase/auth-ui-react";
@@ -67,6 +68,17 @@ export default function LoginPage() {
             CloudOps AI
           </span>
         </div>
+      </div>
+
+      {/* Top-right status link */}
+      <div className="absolute right-6 top-6 z-10">
+        <Link
+          href="/status"
+          className="inline-flex items-center gap-2 rounded-full border bg-background/70 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          System status
+        </Link>
       </div>
 
       <div className="relative mx-auto flex min-h-screen w-full max-w-6xl items-center justify-center px-6 py-24">
