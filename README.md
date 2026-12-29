@@ -507,7 +507,7 @@ CloudOps-frontend/
 - **Validation & error handling**:
   - `ToolConnectionDialog.tsx` validates `field.required` non-empty values client-side and surfaces errors inline inside the modal.
   - `ModelConnectionDialog.tsx` disables submit when empty and displays errors from `useModelTokenActions()`.
-  - `ChatArea.tsx` currently logs `handleSendMessage` errors to the console only—there is no inline error toast/banner in the chat view.
+  - `ChatArea.tsx` displays `handleSendMessage` failures as an inline error card in the chat view while keeping the user's message; model/provider errors are not persisted to chat history.
 - **Non-streaming & no abort**: `ChatComposer.tsx` displays a square stop icon while `isGenerating` is true, but the button is disabled and does not abort the pending `fetch`.
 - **UI-only file attachments**: `ChatComposer.tsx` accepts image and document files (up to `10`) and shows preview cards, but `handleSubmit()` only sends `{ message, model, provider }`—files are not uploaded or included in the chat request.
 - **Legacy/unused files**: `src/components/models/ModelConnectionDialog.tsx`, `src/lib/config/featureFlags.ts` (`USE_DUMMY_DATA = true`), `src/lib/data/dummyChat.ts`, and `src/lib/api/auth.ts` are not wired into the active app.
