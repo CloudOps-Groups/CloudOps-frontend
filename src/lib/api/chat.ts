@@ -25,6 +25,16 @@ export interface SendChatMessageRequest {
   tools?: string[];
 }
 
+export interface RCARequest {
+  symptom: string;
+  service?: string;
+  startedAt?: string;
+  lookbackMinutes?: number;
+  chatId?: string;
+  model?: string;
+  provider?: string;
+}
+
 export interface SendChatMessageResponse {
   response: string;
 }
@@ -297,70 +307,30 @@ export interface StreamChatHandlers {
   onToolStart?: (tool: {
     id: string;
     name: string;
+    provider?: string;
   }) => void;
   onToolResult?: (tool: {
     id: string;
     name: string;
     ok: boolean;
+    summary?: string;
+    durationMs?: number;
+    provider?: string;
   }) => void;
+  onStage?: (stage: { stage: string; message?: string }) => void;
+  onEvidence?: (evidence: {
+    source: string;
+    tool: string;
+    ok: boolean;
+    summary: string;
+  }) => void;
+  onReport?: (report: string) => void;
 }
 
-/**
- * Send a chat message and consume the backend's SSE stream.
- *
- * Falls back to the original JSON endpoint if the server does not
- * expose /api/chat/stream (older deployments) or answers with JSON.
- */
-export async function streamChatMessage(
-  request: SendChatMessageRequest,
-  handlers: StreamChatHandlers = {},
-  signal?: AbortSignal,
+async function consumeSSE(
+  response: Response,
+  handlers: StreamChatHandlers,
 ): Promise<string> {
-  const response = await apiFetch("/api/chat/stream", {
-    method: "POST",
-    body: JSON.stringify(request),
-    signal,
-  });
-
-  if (
-    response.status === 404 ||
-    response.status === 405 ||
-    response.status === 501
-  ) {
-    const fallback = await sendChatMessage(request, signal);
-    handlers.onToken?.(fallback);
-    return fallback;
-  }
-
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-
-    throw new Error(
-      data?.error ||
-        data?.detail ||
-        `Chat API failed with status ${response.status}`,
-    );
-  }
-
-  const contentType =
-    response.headers.get("content-type") ?? "";
-
-  if (!contentType.includes("text/event-stream")) {
-    const data = await response.json().catch(() => null);
-
-    if (
-      !data ||
-      typeof data.response !== "string"
-    ) {
-      throw new Error(
-        "Chat API returned an invalid response.",
-      );
-    }
-
-    handlers.onToken?.(data.response);
-    return data.response;
-  }
-
   if (!response.body) {
     throw new Error(
       "Streaming responses are not supported by this browser.",
@@ -395,6 +365,13 @@ export async function streamChatMessage(
       ok?: unknown;
       response?: unknown;
       message?: unknown;
+      stage?: unknown;
+      source?: unknown;
+      tool?: unknown;
+      summary?: unknown;
+      durationMs?: unknown;
+      provider?: unknown;
+      report?: unknown;
     };
 
     try {
@@ -405,57 +382,63 @@ export async function streamChatMessage(
 
     switch (event?.type) {
       case "token": {
-        if (
-          typeof event.content === "string" &&
-          event.content.length > 0
-        ) {
+        if (typeof event.content === "string" && event.content.length > 0) {
           accumulated += event.content;
           handlers.onToken?.(event.content);
         }
         break;
       }
-
       case "tool_start": {
         handlers.onToolStart?.({
-          id:
-            typeof event.id === "string"
-              ? event.id
-              : "",
-          name:
-            typeof event.name === "string"
-              ? event.name
-              : "tool",
+          id: typeof event.id === "string" ? event.id : "",
+          name: typeof event.name === "string" ? event.name : "tool",
+          provider: typeof event.provider === "string" ? event.provider : undefined,
         });
         break;
       }
-
       case "tool_result": {
         handlers.onToolResult?.({
-          id:
-            typeof event.id === "string"
-              ? event.id
-              : "",
-          name:
-            typeof event.name === "string"
-              ? event.name
-              : "tool",
+          id: typeof event.id === "string" ? event.id : "",
+          name: typeof event.name === "string" ? event.name : "tool",
           ok: event.ok !== false,
+          summary: typeof event.summary === "string" ? event.summary : undefined,
+          durationMs: typeof event.durationMs === "number" ? event.durationMs : undefined,
+          provider: typeof event.provider === "string" ? event.provider : undefined,
         });
         break;
       }
-
+      case "stage": {
+        handlers.onStage?.({
+          stage: typeof event.stage === "string" ? event.stage : "working",
+          message: typeof event.message === "string" ? event.message : undefined,
+        });
+        break;
+      }
+      case "evidence": {
+        handlers.onEvidence?.({
+          source: typeof event.source === "string" ? event.source : "unknown",
+          tool: typeof event.tool === "string" ? event.tool : "tool",
+          ok: event.ok !== false,
+          summary: typeof event.summary === "string" ? event.summary : "",
+        });
+        break;
+      }
+      case "report": {
+        if (typeof event.report === "string") {
+          state.finalResponse = event.report;
+          handlers.onReport?.(event.report);
+        }
+        break;
+      }
       case "done": {
         if (typeof event.response === "string") {
           state.finalResponse = event.response;
         }
         break;
       }
-
       case "error": {
         throw new Error(
-          typeof event.message === "string"
-            ? event.message
-            : "AI stream failed",
+          typeof event.message === "string" ? event.message : "AI stream failed",
         );
       }
     }
@@ -464,30 +447,20 @@ export async function streamChatMessage(
   try {
     while (!streamDone) {
       const { done, value } = await reader.read();
-
       if (done) {
         streamDone = true;
         break;
       }
-
       buffer += decoder.decode(value, { stream: true });
-
       let match = boundaryPattern.exec(buffer);
-
       while (match) {
         const block = buffer.slice(0, match.index);
-
-        buffer = buffer.slice(
-          match.index + match[0].length,
-        );
-
+        buffer = buffer.slice(match.index + match[0].length);
         handleEventBlock(block);
         match = boundaryPattern.exec(buffer);
       }
     }
-
     buffer += decoder.decode();
-
     if (buffer.trim()) {
       handleEventBlock(buffer);
     }
@@ -495,9 +468,83 @@ export async function streamChatMessage(
     if (!streamDone) {
       await reader.cancel().catch(() => undefined);
     }
-
     reader.releaseLock();
   }
 
   return state.finalResponse ?? accumulated;
+}
+
+/**
+ * Send a chat message and consume the backend's SSE stream.
+ */
+export async function streamChatMessage(
+  request: SendChatMessageRequest,
+  handlers: StreamChatHandlers = {},
+  signal?: AbortSignal,
+): Promise<string> {
+  const response = await apiFetch("/api/chat/stream", {
+    method: "POST",
+    body: JSON.stringify(request),
+    signal,
+  });
+
+  if (
+    response.status === 404 ||
+    response.status === 405 ||
+    response.status === 501
+  ) {
+    const fallback = await sendChatMessage(request, signal);
+    handlers.onToken?.(fallback);
+    return fallback;
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(
+      data?.error ||
+        data?.detail ||
+        `Chat API failed with status ${response.status}`,
+    );
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("text/event-stream")) {
+    const data = await response.json().catch(() => null);
+    if (!data || typeof data.response !== "string") {
+      throw new Error("Chat API returned an invalid response.");
+    }
+    handlers.onToken?.(data.response);
+    return data.response;
+  }
+
+  return consumeSSE(response, handlers);
+}
+
+export async function streamRCA(
+  request: RCARequest,
+  handlers: StreamChatHandlers = {},
+  signal?: AbortSignal,
+): Promise<string> {
+  const response = await apiFetch("/api/rca/stream", {
+    method: "POST",
+    body: JSON.stringify(request),
+    signal,
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(
+      data?.error ||
+        data?.detail ||
+        `RCA API failed with status ${response.status}`,
+    );
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("text/event-stream")) {
+    const data = await response.json().catch(() => null);
+    throw new Error(data?.error || "RCA API returned an invalid response.");
+  }
+
+  return consumeSSE(response, handlers);
 }
