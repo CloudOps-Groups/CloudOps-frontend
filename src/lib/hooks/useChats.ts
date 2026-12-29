@@ -115,11 +115,48 @@ export function useChats() {
     [currentChatId, chats],
   );
 
+  const addOptimisticMessage = useCallback(
+    (
+      role: "user" | "assistant",
+      content: string,
+    ) => {
+      const optimisticId = `pending-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2)}`;
+
+      setMessages((current) => [
+        ...current,
+        {
+          id: optimisticId,
+          chat_id: currentChatId ?? "",
+          role,
+          content,
+          created_at: new Date().toISOString(),
+        },
+      ]);
+
+      return optimisticId;
+    },
+    [currentChatId],
+  );
+
+  const removeOptimisticMessage = useCallback(
+    (optimisticId: string) => {
+      setMessages((current) =>
+        current.filter(
+          (message) => message.id !== optimisticId,
+        ),
+      );
+    },
+    [],
+  );
+
   const saveMessage = useCallback(
     async (
       chatId: string,
       role: "user" | "assistant",
       content: string,
+      optimisticId?: string,
     ) => {
       const message = await addChatMessage(
         chatId,
@@ -127,10 +164,31 @@ export function useChats() {
         content,
       );
 
-      setMessages((current) => [
-        ...current,
-        message,
-      ]);
+      setMessages((current) => {
+        if (optimisticId) {
+          const optimisticIndex = current.findIndex(
+            (item) => item.id === optimisticId,
+          );
+
+          if (optimisticIndex === -1) {
+            return current;
+          }
+
+          const next = [...current];
+          next[optimisticIndex] = message;
+          return next;
+        }
+
+        if (
+          current.some(
+            (item) => item.id === message.id,
+          )
+        ) {
+          return current;
+        }
+
+        return [...current, message];
+      });
 
       return message;
     },
@@ -221,6 +279,8 @@ export function useChats() {
     openChat,
     startNewChat,
     ensureChat,
+    addOptimisticMessage,
+    removeOptimisticMessage,
     saveMessage,
     generateTitle,
     editChatTitle,
