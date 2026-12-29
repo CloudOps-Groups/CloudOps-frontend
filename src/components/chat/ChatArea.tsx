@@ -25,6 +25,8 @@ import {
 
 import {
   streamChatMessage,
+  streamRCA,
+  type RCARequest,
   type SendChatMessageRequest,
 } from "@/src/lib/api/chat";
 
@@ -41,6 +43,15 @@ interface ToolActivityItem {
   id: string;
   name: string;
   status: "running" | "done" | "error";
+  summary?: string;
+  provider?: string;
+}
+
+interface EvidenceItem {
+  source: string;
+  tool: string;
+  ok: boolean;
+  summary: string;
 }
 
 function formatToolName(name: string): string {
@@ -115,6 +126,8 @@ export function ChatArea({
   const [toolActivity, setToolActivity] = useState<
     ToolActivityItem[]
   >([]);
+  const [evidenceItems, setEvidenceItems] = useState<EvidenceItem[]>([]);
+  const [rcaStage, setRcaStage] = useState<string | null>(null);
   const [showScrollButton, setShowScrollButton] =
     useState(false);
   const [chatError, setChatError] = useState<{
@@ -153,6 +166,8 @@ export function ChatArea({
       streamingContentRef.current = "";
       setStreamingContent("");
       setToolActivity([]);
+      setEvidenceItems([]);
+      setRcaStage(null);
       setChatError(null);
       startNewChat();
       setIsGenerating(false);
@@ -224,6 +239,19 @@ export function ChatArea({
       ? chatError.message
       : null;
 
+  const stageLabel = (() => {
+    switch (rcaStage) {
+      case "planning":
+        return "Planning investigation";
+      case "collecting_evidence":
+        return "Collecting evidence";
+      case "synthesizing":
+        return "Analyzing evidence and writing report";
+      default:
+        return null;
+    }
+  })();
+
   useEffect(() => {
     if (messagesLoading) {
       return;
@@ -258,6 +286,8 @@ export function ChatArea({
     messagesLoading,
     streamingContent,
     visibleChatError,
+    rcaStage,
+    toolActivity.length,
   ]);
 
   /*
@@ -358,6 +388,8 @@ export function ChatArea({
     streamingContentRef.current = "";
     setStreamingContent("");
     setToolActivity([]);
+    setEvidenceItems([]);
+    setRcaStage(null);
     setChatError(null);
     setIsGenerating(true);
 
@@ -616,6 +648,166 @@ export function ChatArea({
       streamingContentRef.current = "";
       setStreamingContent("");
       setToolActivity([]);
+      setEvidenceItems([]);
+      setRcaStage(null);
+      setIsGenerating(false);
+    }
+  };
+
+  const handleInvestigate = async (
+    request: SendChatMessageRequest & {
+      symptom: string;
+      service?: string;
+      lookbackMinutes: number;
+    },
+  ) => {
+    const symptom = request.symptom.trim();
+    if (!symptom || isGenerating || messagesLoading) return;
+
+    const isNewChat = storedMessages.length === 0;
+    const userText = `Investigate incident (RCA)\n\nSymptom: ${symptom}${request.service ? `\nService: ${request.service}` : ""}\nLookback: ${request.lookbackMinutes} minutes`;
+    const optimisticUserId = addOptimisticMessage("user", userText);
+    const previousSaves = persistQueueRef.current.catch(() => undefined);
+
+    const abortController = new AbortController();
+    let activeChatId: string | null = null;
+    let chatPromise: ReturnType<typeof ensureChat> | null = null;
+    let userSavePromise: Promise<unknown> | null = null;
+
+    abortRef.current = abortController;
+    streamingContentRef.current = "";
+    setStreamingContent("");
+    setToolActivity([]);
+    setEvidenceItems([]);
+    setRcaStage("planning");
+    setChatError(null);
+    setIsGenerating(true);
+
+    try {
+      chatPromise = ensureChat(request.provider, request.model);
+
+      userSavePromise = chatPromise.then((chat) => {
+        activeChatId = chat.id;
+        if (isNewChat) {
+          void generateTitle(chat.id, symptom, request.provider, request.model).catch((error) => {
+            console.error("Failed to generate chat title:", error);
+          });
+        }
+        return queueSaveMessage(chat.id, "user", userText, optimisticUserId);
+      });
+
+      void userSavePromise.catch((error) => {
+        console.error("Failed to save user message:", error);
+        removeOptimisticMessage(optimisticUserId);
+      });
+
+      let streamChatId: string | undefined;
+      if (!isNewChat) {
+        const chat = await chatPromise;
+        activeChatId = chat.id;
+        streamChatId = chat.id;
+        await previousSaves;
+      }
+
+      const report = await streamRCA(
+        {
+          symptom,
+          service: request.service,
+          lookbackMinutes: request.lookbackMinutes,
+          chatId: streamChatId,
+          model: request.model,
+          provider: request.provider,
+        },
+        {
+          onStage: (stage) => setRcaStage(stage.stage),
+          onToken: (token) => {
+            streamingContentRef.current += token;
+            if (streamingFrameRef.current === null) {
+              streamingFrameRef.current = window.requestAnimationFrame(() => {
+                streamingFrameRef.current = null;
+                setStreamingContent(streamingContentRef.current);
+              });
+            }
+          },
+          onToolStart: (tool) => {
+            setToolActivity((current) => [
+              ...current,
+              { id: tool.id, name: tool.name, status: "running", provider: tool.provider },
+            ]);
+          },
+          onToolResult: (tool) => {
+            setToolActivity((current) => {
+              for (let index = current.length - 1; index >= 0; index -= 1) {
+                const item = current[index];
+                if (item.id === tool.id && item.status === "running") {
+                  const next = [...current];
+                  next[index] = { ...item, status: tool.ok ? "done" : "error", summary: tool.summary };
+                  return next;
+                }
+              }
+              return current;
+            });
+          },
+          onEvidence: (evidence) => {
+            setEvidenceItems((current) => [...current, evidence].slice(-30));
+          },
+        },
+        abortController.signal,
+      );
+
+      const cleanedResponse = cleanModelResponse(report);
+      if (cleanedResponse) {
+        const chat = await chatPromise;
+        activeChatId = chat.id;
+        const optimisticAssistantId = addOptimisticMessage("assistant", cleanedResponse);
+        void queueSaveMessage(chat.id, "assistant", cleanedResponse, optimisticAssistantId).catch((saveError) => {
+          console.error("Failed to save assistant message:", saveError);
+          removeOptimisticMessage(optimisticAssistantId);
+        });
+      }
+    } catch (error) {
+      if (abortController.signal.aborted) {
+        const partial = cleanModelResponse(streamingContentRef.current);
+        if (partial) {
+          const optimisticAssistantId = addOptimisticMessage("assistant", partial);
+          void (async () => {
+            try {
+              const chat = chatPromise ? await chatPromise : activeChatId ? { id: activeChatId } : null;
+              if (!chat) throw new Error("Chat was not created");
+              await queueSaveMessage(chat.id, "assistant", partial, optimisticAssistantId);
+            } catch (saveError) {
+              console.error("Failed to save stopped response:", saveError);
+              removeOptimisticMessage(optimisticAssistantId);
+            }
+          })();
+        }
+      } else {
+        console.error("Failed to investigate incident:", error);
+        const failedChatId =
+          activeChatId ??
+          (chatPromise ? await chatPromise.then((chat) => chat.id).catch(() => null) : null) ??
+          currentChatId;
+        setChatError({
+          chatId: failedChatId ?? null,
+          message: getErrorMessage(error, "Failed to investigate the incident. Please try again."),
+        });
+        if (!userSavePromise) {
+          removeOptimisticMessage(optimisticUserId);
+        }
+      }
+    } finally {
+      if (streamingFrameRef.current !== null) {
+        window.cancelAnimationFrame(streamingFrameRef.current);
+        streamingFrameRef.current = null;
+      }
+      if (abortRef.current === abortController) {
+        abortRef.current = null;
+      }
+      streamingContentRef.current = "";
+      setStreamingContent("");
+      setToolActivity([]);
+      setEvidenceItems([]);
+      setRcaStage(null);
       setIsGenerating(false);
     }
   };
@@ -690,6 +882,50 @@ export function ChatArea({
             <ChatMessages
               messages={messages}
             />
+
+            {/* =============================================
+                RCA STATUS
+                ============================================= */}
+
+            {isGenerating && (stageLabel || evidenceItems.length > 0) && (
+              <div className="mx-auto mb-4 w-full max-w-3xl px-6">
+                <div className="rounded-2xl border bg-muted/20 p-4">
+                  {stageLabel && (
+                    <div className="mb-3 flex items-center gap-2 text-sm font-medium">
+                      <Activity className="h-4 w-4 animate-pulse" />
+                      <span>{stageLabel}</span>
+                    </div>
+                  )}
+
+                  {evidenceItems.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Evidence collected
+                      </p>
+                      {evidenceItems.slice(-6).map((item, index) => (
+                        <div
+                          key={`${item.source}-${item.tool}-${index}`}
+                          className="rounded-lg border bg-background/70 px-3 py-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">{item.source}</span>
+                            <span className="text-muted-foreground">{item.tool}</span>
+                            <span className={item.ok ? "text-emerald-600" : "text-destructive"}>
+                              {item.ok ? "ok" : "failed"}
+                            </span>
+                          </div>
+                          {item.summary && (
+                            <p className="mt-1 line-clamp-3 text-muted-foreground">
+                              {item.summary}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* =============================================
                 TOOL ACTIVITY
@@ -833,6 +1069,7 @@ export function ChatArea({
       <div className="shrink-0">
         <ChatComposer
           onSend={handleSendMessage}
+          onInvestigate={handleInvestigate}
           onStop={handleStopGeneration}
           disabled={messagesLoading}
           isGenerating={isGenerating}

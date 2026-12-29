@@ -12,6 +12,7 @@ import {
   FileText,
   Image as ImageIcon,
   Plus,
+  SearchCheck,
   Square,
   X,
 } from "lucide-react";
@@ -23,9 +24,11 @@ import { ModelSelector } from "@/src/components/model-selector/ModelSelector";
 
 import type { AIModel } from "@/src/lib/types/model";
 import type { SendChatMessageRequest } from "@/src/lib/api/chat";
+import { RCADialog, type RCAFormValue } from "@/src/components/chat/RCADialog";
 
 interface ChatComposerProps {
   onSend: (request: SendChatMessageRequest) => void;
+  onInvestigate?: (request: SendChatMessageRequest & RCAFormValue) => void;
   onStop?: () => void;
   disabled?: boolean;
   isGenerating?: boolean;
@@ -36,6 +39,7 @@ const MAX_TEXTAREA_HEIGHT = 240;
 
 export function ChatComposer({
   onSend,
+  onInvestigate,
   onStop,
   disabled = false,
   isGenerating = false,
@@ -47,6 +51,7 @@ export function ChatComposer({
 
   const [attachedFiles, setAttachedFiles] =
     useState<File[]>([]);
+  const [rcaOpen, setRcaOpen] = useState(false);
 
   const fileInputRef =
     useRef<HTMLInputElement>(null);
@@ -296,6 +301,19 @@ export function ChatComposer({
                 <Plus className="h-4 w-4" />
               </Button>
 
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={generating || disabled || !selectedModel}
+                className="h-8 w-8 rounded-lg"
+                aria-label="Investigate incident"
+                title="Investigate incident (RCA)"
+                onClick={() => setRcaOpen(true)}
+              >
+                <SearchCheck className="h-4 w-4" />
+              </Button>
+
               {attachedFiles.length > 0 && (
                 <span className="ml-1 text-[11px] text-muted-foreground">
                   {attachedFiles.length}/{MAX_ATTACHMENTS}
@@ -367,6 +385,21 @@ export function ChatComposer({
           CloudOps AI can make mistakes. Verify critical
           infrastructure information before taking action.
         </p>
+
+        <RCADialog
+          open={rcaOpen}
+          onOpenChange={setRcaOpen}
+          disabled={generating || disabled || !selectedModel}
+          onSubmit={(value) => {
+            if (!selectedModel || !onInvestigate) return;
+            onInvestigate({
+              message: value.symptom,
+              model: selectedModel.id,
+              provider: selectedModel.provider,
+              ...value,
+            });
+          }}
+        />
       </div>
     </div>
   );
