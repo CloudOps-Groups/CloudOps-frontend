@@ -11,6 +11,7 @@ import {
   Activity,
   ArrowDown,
   Check,
+  CircleAlert,
   Loader2,
   XCircle,
 } from "lucide-react";
@@ -71,11 +72,33 @@ function cleanModelResponse(content: string): string {
     .trim();
 }
 
+function getErrorMessage(
+  error: unknown,
+  fallback: string,
+): string {
+  if (
+    error instanceof Error &&
+    error.message.trim()
+  ) {
+    return error.message.trim();
+  }
+
+  if (
+    typeof error === "string" &&
+    error.trim()
+  ) {
+    return error.trim();
+  }
+
+  return fallback;
+}
+
 export function ChatArea({
   chatState,
   onNewChatReady,
 }: ChatAreaProps) {
   const {
+    currentChatId,
     messages: storedMessages,
     messagesLoading,
     startNewChat,
@@ -94,6 +117,10 @@ export function ChatArea({
   >([]);
   const [showScrollButton, setShowScrollButton] =
     useState(false);
+  const [chatError, setChatError] = useState<{
+    chatId: string | null;
+    message: string;
+  } | null>(null);
 
   const scrollContainerRef =
     useRef<HTMLDivElement>(null);
@@ -126,6 +153,7 @@ export function ChatArea({
       streamingContentRef.current = "";
       setStreamingContent("");
       setToolActivity([]);
+      setChatError(null);
       startNewChat();
       setIsGenerating(false);
     });
@@ -191,6 +219,11 @@ export function ChatArea({
    * It does NOT run simply because the component
    * re-rendered while the user is scrolling.
    */
+  const visibleChatError =
+    chatError && chatError.chatId === currentChatId
+      ? chatError.message
+      : null;
+
   useEffect(() => {
     if (messagesLoading) {
       return;
@@ -220,7 +253,12 @@ export function ChatArea({
         });
       });
     }
-  }, [messages.length, messagesLoading, streamingContent]);
+  }, [
+    messages.length,
+    messagesLoading,
+    streamingContent,
+    visibleChatError,
+  ]);
 
   /*
    * Detect whether the user has scrolled away
@@ -320,6 +358,7 @@ export function ChatArea({
     streamingContentRef.current = "";
     setStreamingContent("");
     setToolActivity([]);
+    setChatError(null);
     setIsGenerating(true);
 
     try {
@@ -541,6 +580,23 @@ export function ChatArea({
           error,
         );
 
+        const failedChatId =
+          activeChatId ??
+          (chatPromise
+            ? await chatPromise
+                .then((chat) => chat.id)
+                .catch(() => null)
+            : null) ??
+          currentChatId;
+
+        setChatError({
+          chatId: failedChatId ?? null,
+          message: getErrorMessage(
+            error,
+            "Failed to get a response. Please try again.",
+          ),
+        });
+
         if (!userSavePromise) {
           removeOptimisticMessage(optimisticUserId);
         }
@@ -716,6 +772,31 @@ export function ChatArea({
                   <span className="text-xs text-muted-foreground">
                     Generating
                   </span>
+                </div>
+              </div>
+            )}
+
+            {/* =============================================
+                ERROR MESSAGE
+                ============================================= */}
+
+            {visibleChatError && !isGenerating && (
+              <div
+                role="alert"
+                className="mx-auto w-full max-w-3xl px-6 py-4"
+              >
+                <div className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3">
+                  <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-destructive">
+                      Couldn&apos;t get a response
+                    </p>
+
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-foreground/80">
+                      {visibleChatError}
+                    </p>
+                  </div>
                 </div>
               </div>
             )}
