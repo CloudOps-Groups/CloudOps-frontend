@@ -26,6 +26,7 @@ import type { SendChatMessageRequest } from "@/src/lib/api/chat";
 
 interface ChatComposerProps {
   onSend: (request: SendChatMessageRequest) => void;
+  onStop?: () => void;
   disabled?: boolean;
   isGenerating?: boolean;
 }
@@ -35,6 +36,7 @@ const MAX_TEXTAREA_HEIGHT = 240;
 
 export function ChatComposer({
   onSend,
+  onStop,
   disabled = false,
   isGenerating = false,
 }: ChatComposerProps) {
@@ -319,12 +321,18 @@ export function ChatComposer({
               <Button
                 type="button"
                 size="icon"
-                disabled={!canSend}
-                onClick={handleSubmit}
+                disabled={
+                  generating ? !onStop : !canSend
+                }
+                onClick={
+                  generating
+                    ? onStop
+                    : handleSubmit
+                }
                 className="h-8 w-8 shrink-0 rounded-lg"
                 aria-label={
                   generating
-                    ? "Generation in progress"
+                    ? "Stop generating"
                     : "Send message"
                 }
               >

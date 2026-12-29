@@ -10,14 +10,20 @@ import {
 import {
   Activity,
   ArrowDown,
+  Check,
+  Loader2,
+  XCircle,
 } from "lucide-react";
 
 import { ChatComposer } from "./ChatComposer";
 import { ChatMessages } from "./ChatMessages";
-import type { ChatMessageData } from "./ChatMessage";
+import {
+  ChatMessage,
+  type ChatMessageData,
+} from "./ChatMessage";
 
 import {
-  sendChatMessage,
+  streamChatMessage,
   type SendChatMessageRequest,
 } from "@/src/lib/api/chat";
 
@@ -28,6 +34,24 @@ type ChatState = ReturnType<typeof useChats>;
 interface ChatAreaProps {
   chatState: ChatState;
   onNewChatReady?: (resetChat: () => void) => void;
+}
+
+interface ToolActivityItem {
+  id: string;
+  name: string;
+  status: "running" | "done" | "error";
+}
+
+function formatToolName(name: string): string {
+  const cleaned = name.replace(/[_-]+/g, " ").trim();
+
+  if (!cleaned) {
+    return "Tool";
+  }
+
+  return (
+    cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+  );
 }
 
 /**
@@ -56,11 +80,18 @@ export function ChatArea({
     messagesLoading,
     startNewChat,
     ensureChat,
+    addOptimisticMessage,
+    removeOptimisticMessage,
     saveMessage,
     generateTitle,
   } = chatState;
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [streamingContent, setStreamingContent] =
+    useState("");
+  const [toolActivity, setToolActivity] = useState<
+    ToolActivityItem[]
+  >([]);
   const [showScrollButton, setShowScrollButton] =
     useState(false);
 
@@ -70,15 +101,50 @@ export function ChatArea({
   const bottomRef =
     useRef<HTMLDivElement>(null);
 
+  const streamingContentRef = useRef("");
+  const streamingFrameRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const persistQueueRef = useRef<Promise<unknown>>(
+    Promise.resolve(),
+  );
+
   /*
    * Reset the current conversation.
    */
   useEffect(() => {
     onNewChatReady?.(() => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+
+      if (streamingFrameRef.current !== null) {
+        window.cancelAnimationFrame(
+          streamingFrameRef.current,
+        );
+        streamingFrameRef.current = null;
+      }
+
+      streamingContentRef.current = "";
+      setStreamingContent("");
+      setToolActivity([]);
       startNewChat();
       setIsGenerating(false);
     });
   }, [onNewChatReady, startNewChat]);
+
+  /*
+   * Abort any in-flight generation when leaving the page.
+   */
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+
+      if (streamingFrameRef.current !== null) {
+        window.cancelAnimationFrame(
+          streamingFrameRef.current,
+        );
+      }
+    };
+  }, []);
 
   /*
    * Convert stored database messages into the format
@@ -102,6 +168,18 @@ export function ChatArea({
       })),
     [storedMessages],
   );
+
+  /*
+   * Assistant text currently streaming from the model.
+   * Thinking tags are stripped before display.
+   */
+  const streamingMessage = useMemo(() => {
+    if (!streamingContent) {
+      return "";
+    }
+
+    return cleanModelResponse(streamingContent);
+  }, [streamingContent]);
 
   /*
    * Automatically scroll to the bottom when:
@@ -137,12 +215,12 @@ export function ChatArea({
     if (distanceFromBottom < 180) {
       requestAnimationFrame(() => {
         bottomRef.current?.scrollIntoView({
-          behavior: "smooth",
+          behavior: streamingContent ? "auto" : "smooth",
           block: "end",
         });
       });
     }
-  }, [messages.length, messagesLoading]);
+  }, [messages.length, messagesLoading, streamingContent]);
 
   /*
    * Detect whether the user has scrolled away
@@ -179,6 +257,34 @@ export function ChatArea({
   }
 
   /*
+   * Queue message persistence so user/assistant messages are
+   * inserted in conversational order even when the next turn
+   * starts before the previous save finishes.
+   */
+  function queueSaveMessage(
+    chatId: string,
+    role: "user" | "assistant",
+    content: string,
+    optimisticId: string,
+  ): Promise<unknown> {
+    const savePromise =
+      persistQueueRef.current.then(() =>
+        saveMessage(
+          chatId,
+          role,
+          content,
+          optimisticId,
+        ),
+      );
+
+    persistQueueRef.current = savePromise.catch(
+      () => undefined,
+    );
+
+    return savePromise;
+  }
+
+  /*
    * Send a message to the selected provider/model.
    */
   const handleSendMessage = async (
@@ -195,61 +301,157 @@ export function ChatArea({
       return;
     }
 
+    const isNewChat = storedMessages.length === 0;
+    const optimisticUserId = addOptimisticMessage(
+      "user",
+      trimmedContent,
+    );
+    const previousSaves =
+      persistQueueRef.current.catch(() => undefined);
+
+    const abortController = new AbortController();
+    let activeChatId: string | null = null;
+    let chatPromise:
+      | ReturnType<typeof ensureChat>
+      | null = null;
+    let userSavePromise: Promise<unknown> | null = null;
+
+    abortRef.current = abortController;
+    streamingContentRef.current = "";
+    setStreamingContent("");
+    setToolActivity([]);
+    setIsGenerating(true);
+
     try {
       /*
        * Create the database chat only when the
        * first message is actually sent.
        */
-      const isNewChat = storedMessages.length === 0;
-
-      const chat = await ensureChat(
+      chatPromise = ensureChat(
         request.provider,
         request.model,
       );
 
       /*
-       * Save the user's message.
+       * Persist the user's message in the background so
+       * streaming can start immediately. The title also
+       * runs in the background for a new chat.
        */
-      await saveMessage(
-        chat.id,
-        "user",
-        trimmedContent,
-      );
+      userSavePromise = chatPromise.then((chat) => {
+        activeChatId = chat.id;
 
-      /*
-       * Generate the title only for the first message
-       * of a newly created chat.
-       */
-      if (isNewChat) {
-        try {
-          await generateTitle(
+        if (isNewChat) {
+          void generateTitle(
             chat.id,
             trimmedContent,
             request.provider,
             request.model,
-          );
-        } catch (error) {
-          console.error(
-            "Failed to generate chat title:",
-            error,
-          );
+          ).catch((error) => {
+            console.error(
+              "Failed to generate chat title:",
+              error,
+            );
+          });
         }
+
+        return queueSaveMessage(
+          chat.id,
+          "user",
+          trimmedContent,
+          optimisticUserId,
+        );
+      });
+
+      void userSavePromise.catch((error) => {
+        console.error(
+          "Failed to save user message:",
+          error,
+        );
+        removeOptimisticMessage(optimisticUserId);
+      });
+
+      /*
+       * For an existing chat, wait for the readable chat id
+       * and any earlier saves needed for context retrieval.
+       * A brand-new chat has no prior context, so streaming
+       * does not need to wait for chat creation or message
+       * persistence.
+       */
+      let streamChatId: string | undefined;
+
+      if (!isNewChat) {
+        const chat = await chatPromise;
+        activeChatId = chat.id;
+        streamChatId = chat.id;
+
+        await previousSaves;
       }
 
       /*
-       * The model request is now being generated.
+       * Stream the reply from the backend.
        */
-      setIsGenerating(true);
-
-      /*
-       * Call the existing AI backend.
-       */
-      const response =
-        await sendChatMessage({
+      const response = await streamChatMessage(
+        {
           ...request,
-          chatId: chat.id,
+          chatId: streamChatId,
           message: trimmedContent,
-        });
+        },
+        {
+          onToken: (token) => {
+            streamingContentRef.current += token;
+
+            if (streamingFrameRef.current === null) {
+              streamingFrameRef.current =
+                window.requestAnimationFrame(() => {
+                  streamingFrameRef.current = null;
+                  setStreamingContent(
+                    streamingContentRef.current,
+                  );
+                });
+            }
+          },
+          onToolStart: (tool) => {
+            setToolActivity((current) => [
+              ...current,
+              {
+                id: tool.id,
+                name: tool.name,
+                status: "running",
+              },
+            ]);
+          },
+          onToolResult: (tool) => {
+            setToolActivity((current) => {
+              for (
+                let index = current.length - 1;
+                index >= 0;
+                index -= 1
+              ) {
+                const item = current[index];
+
+                if (
+                  item.id === tool.id &&
+                  item.status === "running"
+                ) {
+                  const next = [...current];
+
+                  next[index] = {
+                    ...item,
+                    status: tool.ok
+                      ? "done"
+                      : "error",
+                  };
+
+                  return next;
+                }
+              }
+
+              return current;
+            });
+          },
+        },
+        abortController.signal,
+      );
 
       /*
        * Remove any model reasoning/thinking
@@ -258,26 +460,113 @@ export function ChatArea({
       const cleanedResponse =
         cleanModelResponse(response);
 
-      /*
-       * Save the assistant response.
-       */
-      await saveMessage(
-        chat.id,
-        "assistant",
-        cleanedResponse,
-      );
+      if (cleanedResponse) {
+        const chat = await chatPromise;
+        activeChatId = chat.id;
+
+        /*
+         * Show the final reply immediately and persist it
+         * in the background after the queued user save.
+         */
+        const optimisticAssistantId =
+          addOptimisticMessage(
+            "assistant",
+            cleanedResponse,
+          );
+
+        void queueSaveMessage(
+          chat.id,
+          "assistant",
+          cleanedResponse,
+          optimisticAssistantId,
+        ).catch((saveError) => {
+          console.error(
+            "Failed to save assistant message:",
+            saveError,
+          );
+          removeOptimisticMessage(
+            optimisticAssistantId,
+          );
+        });
+      }
     } catch (error) {
-      console.error(
-        "Failed to send chat message:",
-        error,
-      );
+      if (abortController.signal.aborted) {
+        /*
+         * Keep whatever was generated before the
+         * user pressed Stop.
+         */
+        const partial =
+          cleanModelResponse(
+            streamingContentRef.current,
+          );
+
+        if (partial) {
+          const optimisticAssistantId =
+            addOptimisticMessage("assistant", partial);
+
+          void (async () => {
+            try {
+              const chat = chatPromise
+                ? await chatPromise
+                : activeChatId
+                  ? { id: activeChatId }
+                  : null;
+
+              if (!chat) {
+                throw new Error(
+                  "Chat was not created",
+                );
+              }
+
+              await queueSaveMessage(
+                chat.id,
+                "assistant",
+                partial,
+                optimisticAssistantId,
+              );
+            } catch (saveError) {
+              console.error(
+                "Failed to save stopped response:",
+                saveError,
+              );
+              removeOptimisticMessage(
+                optimisticAssistantId,
+              );
+            }
+          })();
+        }
+      } else {
+        console.error(
+          "Failed to send chat message:",
+          error,
+        );
+
+        if (!userSavePromise) {
+          removeOptimisticMessage(optimisticUserId);
+        }
+      }
     } finally {
+      if (streamingFrameRef.current !== null) {
+        window.cancelAnimationFrame(
+          streamingFrameRef.current,
+        );
+        streamingFrameRef.current = null;
+      }
+
+      if (abortRef.current === abortController) {
+        abortRef.current = null;
+      }
+
+      streamingContentRef.current = "";
+      setStreamingContent("");
+      setToolActivity([]);
       setIsGenerating(false);
     }
   };
 
-  const isBusy =
-    messagesLoading || isGenerating;
+  const handleStopGeneration = () => {
+    abortRef.current?.abort();
+  };
 
   return (
     <section className="relative flex min-h-0 flex-1 flex-col bg-background">
@@ -347,10 +636,61 @@ export function ChatArea({
             />
 
             {/* =============================================
+                TOOL ACTIVITY
+                ============================================= */}
+
+            {isGenerating && toolActivity.length > 0 && (
+              <div className="mx-auto w-full max-w-3xl px-6 pt-2">
+                <div className="flex flex-wrap gap-2">
+                  {toolActivity.map((tool, index) => (
+                    <div
+                      key={`${tool.id}-${index}`}
+                      className="flex items-center gap-1.5 rounded-full border bg-muted/30 px-2.5 py-1 text-[11px] text-muted-foreground"
+                    >
+                      {tool.status === "running" ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : tool.status === "done" ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <XCircle className="h-3 w-3 text-destructive" />
+                      )}
+
+                      <span className="font-medium text-foreground/80">
+                        {formatToolName(tool.name)}
+                      </span>
+
+                      <span className="text-muted-foreground/70">
+                        {tool.status === "running"
+                          ? "running"
+                          : tool.status === "done"
+                            ? "done"
+                            : "failed"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* =============================================
+                STREAMING RESPONSE
+                ============================================= */}
+
+            {streamingMessage && (
+              <ChatMessage
+                message={{
+                  id: "streaming-assistant",
+                  role: "assistant",
+                  content: streamingMessage,
+                }}
+              />
+            )}
+
+            {/* =============================================
                 MODEL GENERATING INDICATOR
                 ============================================= */}
 
-            {isGenerating && (
+            {isGenerating && !streamingMessage && (
               <div className="mt-6 flex items-center gap-3">
                 {/* CloudOps AI icon */}
                 <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border bg-muted/40">
@@ -412,6 +752,7 @@ export function ChatArea({
       <div className="shrink-0">
         <ChatComposer
           onSend={handleSendMessage}
+          onStop={handleStopGeneration}
           disabled={messagesLoading}
           isGenerating={isGenerating}
         />
