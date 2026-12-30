@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-
 import {
   ChatMessage,
   type ChatMessageData,
@@ -14,15 +12,6 @@ interface ChatMessagesProps {
 export function ChatMessages({
   messages,
 }: ChatMessagesProps) {
-  const bottomRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "end",
-    });
-  }, [messages]);
-
   if (messages.length === 0) {
     return null;
   }
@@ -40,11 +29,6 @@ export function ChatMessages({
           message={message}
         />
       ))}
-
-      <div
-        ref={bottomRef}
-        aria-hidden="true"
-      />
     </div>
   );
 }

@@ -180,13 +180,13 @@ export function ChatMessage({
   if (isUser) {
     return (
       <div className="w-full">
-        <div className="mx-auto flex w-full max-w-3xl justify-end px-6 py-4">
-          <div className="max-w-[80%] min-w-0">
+        <div className="mx-auto flex w-full max-w-5xl justify-end px-3 py-3 sm:px-6 sm:py-4">
+          <div className="max-w-[88%] min-w-0 sm:max-w-[78%]">
             <div
               ref={messageRef}
               className={[
                 "overflow-hidden rounded-2xl",
-                "bg-muted/60 px-4 py-3",
+                "bg-muted/60 px-3.5 py-2.5 sm:px-4 sm:py-3",
                 "text-sm leading-6 text-foreground/90",
                 "dark:bg-muted/40",
                 !expanded
@@ -240,7 +240,7 @@ export function ChatMessage({
    */
   return (
     <div className="w-full">
-      <article className="mx-auto w-full max-w-3xl px-6 py-6">
+      <article className="mx-auto w-full max-w-5xl min-w-0 break-words px-3 py-4 sm:px-6 sm:py-6">
         <ReactMarkdown
           remarkPlugins={[
             remarkGfm,
@@ -326,15 +326,19 @@ export function ChatMessage({
                 /language-([\w-]+)/.exec(
                   className || "",
                 );
+              const text = String(children);
+              const isBlock =
+                Boolean(match) || text.includes("\n");
 
               /*
-               * A language class means this is
-               * a fenced code block.
+               * Render fenced code blocks (with or without a
+               * language tag) using CodeBlock so long lines
+               * scroll horizontally instead of overflowing.
                */
-              if (match) {
+              if (isBlock) {
                 return (
                   <CodeBlock
-                    language={match[1]}
+                    language={match?.[1]}
                   >
                     {children}
                   </CodeBlock>
@@ -349,21 +353,11 @@ export function ChatMessage({
             },
 
             /*
-             * Fenced code without an explicit
-             * language.
-             *
-             * Example:
-             *
-             * ```
-             * some code
-             * ```
+             * Fenced code wrapper. CodeBlock already applies
+             * vertical spacing, border, and horizontal scroll.
              */
             pre({ children }) {
-              return (
-                <div className="my-6">
-                  {children}
-                </div>
-              );
+              return <>{children}</>;
             },
 
             /*

@@ -22,6 +22,8 @@ import {
   ChatMessage,
   type ChatMessageData,
 } from "./ChatMessage";
+import { Button } from "@/src/components/ui/button";
+import { Skeleton } from "@/src/components/ui/skeleton";
 
 import {
   streamChatMessage,
@@ -112,6 +114,8 @@ export function ChatArea({
     currentChatId,
     messages: storedMessages,
     messagesLoading,
+    messagesError,
+    openChat,
     startNewChat,
     ensureChat,
     addOptimisticMessage,
@@ -275,9 +279,9 @@ export function ChatArea({
      */
     if (distanceFromBottom < 180) {
       requestAnimationFrame(() => {
-        bottomRef.current?.scrollIntoView({
+        container.scrollTo({
+          top: container.scrollHeight,
           behavior: streamingContent ? "auto" : "smooth",
-          block: "end",
         });
       });
     }
@@ -316,10 +320,19 @@ export function ChatArea({
    * Quickly return to the latest message.
    */
   function scrollToBottom() {
-    bottomRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "end",
-    });
+    const container = scrollContainerRef.current;
+
+    if (container) {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: "smooth",
+      });
+    } else {
+      bottomRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "end",
+      });
+    }
 
     setShowScrollButton(false);
   }
@@ -825,30 +838,83 @@ export function ChatArea({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto scroll-smooth"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
       >
         {/* ===================================================
-            LOADING EXISTING CHAT
+            LOADING EXISTING CHAT (SKELETON)
             =================================================== */}
 
         {messagesLoading ? (
-          <div className="flex h-full items-center justify-center px-6">
-            <div className="flex flex-col items-center gap-4 text-muted-foreground">
-              <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl border bg-muted/40">
-                <Activity className="h-6 w-6 animate-pulse" />
-
-                <span className="absolute inset-0 animate-ping rounded-2xl border border-muted-foreground/20" />
+          <div
+            className="mx-auto w-full max-w-5xl space-y-6 px-3 py-6 sm:px-6"
+            aria-busy="true"
+            aria-label="Loading conversation"
+          >
+            {/* Simulated user prompt */}
+            <div className="flex justify-end">
+              <div className="w-[72%] space-y-2 rounded-2xl bg-muted/40 px-4 py-3 sm:w-[48%]">
+                <Skeleton className="h-3.5 w-full" />
+                <Skeleton className="h-3.5 w-2/3" />
               </div>
+            </div>
 
-              <div className="text-center">
-                <p className="text-sm font-medium text-foreground">
-                  Loading conversation
-                </p>
-
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Retrieving your messages...
-                </p>
+            {/* Simulated assistant response */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="h-7 w-7 rounded-lg" />
+                <Skeleton className="h-3.5 w-24" />
               </div>
+              <div className="space-y-2">
+                <Skeleton className="h-3.5 w-full" />
+                <Skeleton className="h-3.5 w-[94%]" />
+                <Skeleton className="h-3.5 w-[86%]" />
+              </div>
+              <Skeleton className="h-24 w-full rounded-xl" />
+              <div className="space-y-2">
+                <Skeleton className="h-3.5 w-[78%]" />
+                <Skeleton className="h-3.5 w-[60%]" />
+              </div>
+            </div>
+
+            {/* Second simulated user prompt */}
+            <div className="flex justify-end">
+              <div className="w-[60%] rounded-2xl bg-muted/40 px-4 py-3 sm:w-[38%]">
+                <Skeleton className="h-3.5 w-4/5" />
+              </div>
+            </div>
+
+            {/* Second simulated assistant response */}
+            <div className="space-y-2.5">
+              <Skeleton className="h-3.5 w-[92%]" />
+              <Skeleton className="h-3.5 w-[80%]" />
+              <Skeleton className="h-3.5 w-[55%]" />
+            </div>
+          </div>
+        ) : messagesError ? (
+          /* =================================================
+             FAILED TO LOAD CONVERSATION
+             ================================================= */
+
+          <div className="mx-auto flex min-h-full w-full max-w-5xl items-center justify-center px-3 py-10 sm:px-6">
+            <div className="w-full max-w-md rounded-2xl border border-destructive/30 bg-destructive/5 p-5 text-center">
+              <CircleAlert className="mx-auto h-6 w-6 text-destructive" />
+              <p className="mt-3 text-sm font-medium text-foreground">
+                Failed to load conversation
+              </p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {messagesError}
+              </p>
+              {currentChatId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => void openChat(currentChatId)}
+                >
+                  Try again
+                </Button>
+              )}
             </div>
           </div>
         ) : messages.length === 0 ? (
@@ -856,13 +922,13 @@ export function ChatArea({
              NEW / EMPTY CHAT
              ================================================= */
 
-          <div className="flex min-h-full items-center justify-center px-6">
+          <div className="flex min-h-full items-center justify-center px-4 py-10 sm:px-6">
             <div className="flex max-w-2xl flex-col items-center text-center">
               <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border bg-muted/30">
                 <Activity className="h-7 w-7" />
               </div>
 
-              <h1 className="text-2xl font-semibold tracking-tight">
+              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
                 How can I help you?
               </h1>
 
@@ -878,7 +944,7 @@ export function ChatArea({
              EXISTING CONVERSATION
              ================================================= */
 
-          <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+          <div className="w-full py-4 sm:py-6">
             <ChatMessages
               messages={messages}
             />
@@ -888,11 +954,11 @@ export function ChatArea({
                 ============================================= */}
 
             {isGenerating && (stageLabel || evidenceItems.length > 0) && (
-              <div className="mx-auto mb-4 w-full max-w-3xl px-6">
-                <div className="rounded-2xl border bg-muted/20 p-4">
+              <div className="mx-auto mb-4 w-full max-w-5xl px-3 sm:px-6">
+                <div className="rounded-2xl border bg-muted/20 p-3.5 sm:p-4">
                   {stageLabel && (
                     <div className="mb-3 flex items-center gap-2 text-sm font-medium">
-                      <Activity className="h-4 w-4 animate-pulse" />
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
                       <span>{stageLabel}</span>
                     </div>
                   )}
@@ -907,10 +973,10 @@ export function ChatArea({
                           key={`${item.source}-${item.tool}-${index}`}
                           className="rounded-lg border bg-background/70 px-3 py-2 text-xs"
                         >
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium">{item.source}</span>
                             <span className="text-muted-foreground">{item.tool}</span>
-                            <span className={item.ok ? "text-emerald-600" : "text-destructive"}>
+                            <span className={item.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}>
                               {item.ok ? "ok" : "failed"}
                             </span>
                           </div>
@@ -932,7 +998,7 @@ export function ChatArea({
                 ============================================= */}
 
             {isGenerating && toolActivity.length > 0 && (
-              <div className="mx-auto w-full max-w-3xl px-6 pt-2">
+              <div className="mx-auto w-full max-w-5xl px-3 pt-2 sm:px-6">
                 <div className="flex flex-wrap gap-2">
                   {toolActivity.map((tool, index) => (
                     <div
@@ -940,11 +1006,11 @@ export function ChatArea({
                       className="flex items-center gap-1.5 rounded-full border bg-muted/30 px-2.5 py-1 text-[11px] text-muted-foreground"
                     >
                       {tool.status === "running" ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
                       ) : tool.status === "done" ? (
-                        <Check className="h-3 w-3 text-emerald-500" />
+                        <Check className="h-3 w-3 shrink-0 text-emerald-500" />
                       ) : (
-                        <XCircle className="h-3 w-3 text-destructive" />
+                        <XCircle className="h-3 w-3 shrink-0 text-destructive" />
                       )}
 
                       <span className="font-medium text-foreground/80">
@@ -983,31 +1049,38 @@ export function ChatArea({
                 ============================================= */}
 
             {isGenerating && !streamingMessage && (
-              <div className="mt-6 flex items-center gap-3">
-                {/* CloudOps AI icon */}
-                <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border bg-muted/40">
-                  <Activity className="h-4 w-4 animate-pulse" />
+              <div
+                className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-5"
+                role="status"
+                aria-live="polite"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border bg-muted/40">
+                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                  </div>
 
-                  <span className="absolute inset-0 animate-ping rounded-xl border border-muted-foreground/20" />
-                </div>
+                  <div className="min-w-0 flex-1 space-y-2.5 pt-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-foreground/80">
+                        {stageLabel
+                          ? stageLabel
+                          : toolActivity.some((tool) => tool.status === "running")
+                            ? "Running tools"
+                            : "CloudOps AI is thinking"}
+                      </span>
 
-                {/* Generating status */}
-                <div className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    CloudOps AI
-                  </span>
+                      <span className="flex gap-1" aria-hidden="true">
+                        <span className="h-1 w-1 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.3s]" />
+                        <span className="h-1 w-1 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.15s]" />
+                        <span className="h-1 w-1 animate-bounce rounded-full bg-muted-foreground/60" />
+                      </span>
+                    </div>
 
-                  <span className="flex gap-1">
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.3s]" />
-
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.15s]" />
-
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/50" />
-                  </span>
-
-                  <span className="text-xs text-muted-foreground">
-                    Generating
-                  </span>
+                    <div className="max-w-xl space-y-2">
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-3/4" />
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -1019,7 +1092,7 @@ export function ChatArea({
             {visibleChatError && !isGenerating && (
               <div
                 role="alert"
-                className="mx-auto w-full max-w-3xl px-6 py-4"
+                className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6"
               >
                 <div className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3">
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
@@ -1047,26 +1120,23 @@ export function ChatArea({
       </div>
 
       {/* =====================================================
-          GO TO BOTTOM
+          MESSAGE COMPOSER + FLOATING SCROLL BUTTON
           ===================================================== */}
 
-      {showScrollButton &&
-        !messagesLoading && (
-          <button
-            type="button"
-            onClick={scrollToBottom}
-            aria-label="Go to latest message"
-            className="absolute bottom-28 right-6 z-20 flex h-9 w-9 items-center justify-center rounded-full border bg-background/95 shadow-md backdrop-blur transition hover:bg-muted"
-          >
-            <ArrowDown className="h-4 w-4" />
-          </button>
-        )}
+      <div className="relative shrink-0">
+        {showScrollButton &&
+          !messagesLoading &&
+          !messagesError && (
+            <button
+              type="button"
+              onClick={scrollToBottom}
+              aria-label="Go to latest message"
+              className="absolute -top-12 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full border bg-background/95 shadow-md backdrop-blur transition hover:bg-muted sm:right-6"
+            >
+              <ArrowDown className="h-4 w-4" />
+            </button>
+          )}
 
-      {/* =====================================================
-          MESSAGE COMPOSER
-          ===================================================== */}
-
-      <div className="shrink-0">
         <ChatComposer
           onSend={handleSendMessage}
           onInvestigate={handleInvestigate}

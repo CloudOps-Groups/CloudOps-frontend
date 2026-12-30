@@ -46,7 +46,7 @@ export default function LoginPage() {
   }, [router]);
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-background">
+    <main className="relative flex min-h-dvh flex-col overflow-hidden bg-background">
       {/* Subtle background grid */}
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.035]"
@@ -57,10 +57,10 @@ export default function LoginPage() {
         }}
       />
 
-      {/* Top-left branding */}
-      <div className="absolute left-6 top-6 z-10">
+      {/* Responsive header bar */}
+      <header className="relative z-10 flex items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
             <Activity className="h-5 w-5" />
           </div>
 
@@ -68,20 +68,17 @@ export default function LoginPage() {
             CloudOps AI
           </span>
         </div>
-      </div>
 
-      {/* Top-right status link */}
-      <div className="absolute right-6 top-6 z-10">
         <Link
           href="/status"
-          className="inline-flex items-center gap-2 rounded-full border bg-background/70 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border bg-background/70 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
         >
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           System status
         </Link>
-      </div>
+      </header>
 
-      <div className="relative mx-auto flex min-h-screen w-full max-w-6xl items-center justify-center px-6 py-24">
+      <div className="relative mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
         <div className="grid w-full max-w-5xl items-center gap-16 lg:grid-cols-[1fr_420px]">
           {/* Left side */}
           <section className="hidden lg:block">
@@ -131,14 +128,8 @@ export default function LoginPage() {
 
           {/* Login card */}
           <section className="w-full">
-            <div className="rounded-2xl border bg-background/95 p-6 shadow-2xl shadow-black/5 backdrop-blur-xl sm:p-8">
+            <div className="rounded-2xl border bg-background/95 p-5 shadow-2xl shadow-black/5 backdrop-blur-xl sm:p-8">
               <div className="mb-7 text-center lg:text-left">
-                <div className="mb-5 flex justify-center lg:hidden">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-                    <Activity className="h-6 w-6" />
-                  </div>
-                </div>
-
                 <h2 className="text-2xl font-semibold tracking-tight">
                   Welcome to CloudOps AI
                 </h2>
@@ -155,26 +146,17 @@ export default function LoginPage() {
                   variables: {
                     default: {
                       colors: {
-                        brand: "hsl(var(--primary))",
-                        brandAccent: "hsl(var(--primary))",
-                        brandButtonText:
-                          "hsl(var(--primary-foreground))",
-                        defaultButtonBackground:
-                          "hsl(var(--background))",
-                        defaultButtonBackgroundHover:
-                          "hsl(var(--muted))",
-                        defaultButtonText:
-                          "hsl(var(--foreground))",
-                        inputBackground:
-                          "hsl(var(--background))",
-                        inputBorder:
-                          "hsl(var(--border))",
-                        inputBorderFocus:
-                          "hsl(var(--foreground))",
-                        inputText:
-                          "hsl(var(--foreground))",
-                        inputPlaceholder:
-                          "hsl(var(--muted-foreground))",
+                        brand: "var(--primary)",
+                        brandAccent: "var(--primary)",
+                        brandButtonText: "var(--primary-foreground)",
+                        defaultButtonBackground: "var(--background)",
+                        defaultButtonBackgroundHover: "var(--muted)",
+                        defaultButtonText: "var(--foreground)",
+                        inputBackground: "var(--background)",
+                        inputBorder: "var(--border)",
+                        inputBorderFocus: "var(--foreground)",
+                        inputText: "var(--foreground)",
+                        inputPlaceholder: "var(--muted-foreground)",
                       },
                       radii: {
                         borderRadiusButton: "0.625rem",
