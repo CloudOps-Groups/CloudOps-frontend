@@ -86,7 +86,7 @@ export function ChatComposer({
       return;
     }
 
-    textarea.style.height = "56px";
+    textarea.style.height = "48px";
 
     const newHeight = Math.min(
       textarea.scrollHeight,
@@ -189,153 +189,172 @@ export function ChatComposer({
     file.type.startsWith("image/");
 
   return (
-    <div className="shrink-0 px-4 pb-5 pt-3">
-      <div className="mx-auto w-full max-w-3xl">
+    <div className="shrink-0 px-2.5 pb-2.5 pt-2 sm:px-6 sm:pb-5 sm:pt-3">
+      <div className="mx-auto w-full max-w-5xl">
 
         {/* =====================================================
             COMPOSER
+            On mobile (< sm): Tools & Model float cleanly right
+            above the top-right edge of the prompt box so the
+            prompt box stays compact and sleek.
+            On desktop (>= sm): Single unified bordered card
+            with CSS grid placement (zero double-mounting!).
             ===================================================== */}
 
-        <div className="overflow-hidden rounded-2xl border bg-background shadow-sm transition-shadow focus-within:shadow-md">
+        <div className="flex flex-col sm:grid sm:grid-cols-[auto_1fr_auto] sm:items-center sm:rounded-2xl sm:border sm:bg-background sm:shadow-sm sm:transition-shadow sm:focus-within:border-foreground/20 sm:focus-within:shadow-md">
 
-          {/* ===================================================
-              ATTACHMENT ROW
-              =================================================== */}
+          {/* Mobile: sits directly above top-right of prompt box; Desktop: middle-right of toolbar */}
+          <div className="order-1 mb-2 flex w-full min-w-0 items-center justify-end gap-1.5 sm:order-4 sm:col-start-2 sm:row-start-3 sm:mb-0 sm:w-auto sm:pb-2 sm:pr-1.5">
+            <ToolsSelector />
 
-          {attachedFiles.length > 0 && (
-            <div className="border-b px-3 py-3">
-              <div className="flex max-w-full gap-2 overflow-x-auto pb-1">
-                {attachedFiles.map((file, index) => (
-                  <div
-                    key={`${file.name}-${file.size}-${file.lastModified}`}
-                    className="flex w-[220px] shrink-0 items-center gap-2 rounded-xl border bg-muted/40 px-2.5 py-2"
-                  >
-                    {/* File icon */}
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-background">
-                      {isImageFile(file) ? (
-                        <ImageIcon className="h-4 w-4 text-muted-foreground" />
-                      ) : (
-                        <FileText className="h-4 w-4 text-muted-foreground" />
-                      )}
-                    </div>
-
-                    {/* File information */}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium">
-                        {file.name}
-                      </p>
-
-                      <p className="text-[10px] text-muted-foreground">
-                        {(file.size / 1024).toFixed(0)} KB
-                      </p>
-                    </div>
-
-                    {/* Remove */}
-                    <button
-                      type="button"
-                      disabled={generating || disabled}
-                      onClick={() =>
-                        handleRemoveFile(index)
-                      }
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-                      aria-label={`Remove ${file.name}`}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* ===================================================
-              TEXT AREA
-              =================================================== */}
-
-          <Textarea
-            ref={textareaRef}
-            value={message}
-            disabled={disabled}
-            onChange={(event) => {
-              setMessage(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                !event.shiftKey
-              ) {
-                event.preventDefault();
-                handleSubmit();
-              }
-            }}
-            placeholder={
-              generating
-                ? "Type your next prompt..."
-                : "Ask CloudOps anything..."
-            }
-            className="min-h-[56px] max-h-[240px] resize-none overflow-y-hidden border-0 bg-background px-4 py-4 shadow-none focus-visible:ring-0"
-            rows={1}
-          />
-
-          {/* ===================================================
-              TOOLBAR
-              =================================================== */}
-
-          <div className="flex min-h-[48px] items-center justify-between bg-background px-2 py-2">
-
-            {/* Left controls */}
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={
-                  generating ||
-                  disabled ||
-                  attachedFiles.length >= MAX_ATTACHMENTS
+            <ModelSelector
+              value={selectedModel ?? undefined}
+              onChange={(model) => {
+                if (generating || disabled) {
+                  return;
                 }
-                className="h-8 w-8 rounded-lg"
-                aria-label="Add files or images"
-                onClick={handleAddFiles}
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={generating || disabled || !selectedModel}
-                className="h-8 w-8 rounded-lg"
-                aria-label="Investigate incident"
-                title="Investigate incident (RCA)"
-                onClick={() => setRcaOpen(true)}
-              >
-                <SearchCheck className="h-4 w-4" />
-              </Button>
+                setSelectedModel(model ?? null);
+              }}
+            />
+          </div>
 
-              {attachedFiles.length > 0 && (
-                <span className="ml-1 text-[11px] text-muted-foreground">
-                  {attachedFiles.length}/{MAX_ATTACHMENTS}
-                </span>
-              )}
-            </div>
+          {/* Mobile bordered prompt box (transparent on desktop via sm:contents) */}
+          <div className="order-2 rounded-2xl border bg-background shadow-sm transition-shadow focus-within:border-foreground/20 focus-within:shadow-md sm:contents">
 
-            {/* Right controls */}
-            <div className="flex min-w-0 items-center gap-1">
-              <ToolsSelector />
+            {/* ===================================================
+                ATTACHMENT ROW
+                =================================================== */}
 
-              <ModelSelector
-                value={selectedModel ?? undefined}
-                onChange={(model) => {
-                  if (generating || disabled) {
-                    return;
+            {attachedFiles.length > 0 && (
+              <div className="border-b px-3 py-3 sm:order-1 sm:col-span-3">
+                <div className="flex max-w-full gap-2 overflow-x-auto pb-1">
+                  {attachedFiles.map((file, index) => (
+                    <div
+                      key={`${file.name}-${file.size}-${file.lastModified}`}
+                      className="flex w-[220px] shrink-0 items-center gap-2 rounded-xl border bg-muted/40 px-2.5 py-2"
+                    >
+                      {/* File icon */}
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-background">
+                        {isImageFile(file) ? (
+                          <ImageIcon className="h-4 w-4 text-muted-foreground" />
+                        ) : (
+                          <FileText className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </div>
+
+                      {/* File information */}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium">
+                          {file.name}
+                        </p>
+
+                        <p className="text-[10px] text-muted-foreground">
+                          {(file.size / 1024).toFixed(0)} KB
+                        </p>
+                      </div>
+
+                      {/* Remove */}
+                      <button
+                        type="button"
+                        disabled={generating || disabled}
+                        onClick={() =>
+                          handleRemoveFile(index)
+                        }
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                        aria-label={`Remove ${file.name}`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ===================================================
+                TEXT AREA
+                =================================================== */}
+
+            <Textarea
+              ref={textareaRef}
+              value={message}
+              disabled={disabled}
+              onChange={(event) => {
+                setMessage(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey
+                ) {
+                  event.preventDefault();
+                  handleSubmit();
+                }
+              }}
+              placeholder={
+                generating
+                  ? "Type your next prompt..."
+                  : "Ask CloudOps anything..."
+              }
+              className="min-h-[48px] max-h-[240px] resize-none overflow-y-hidden border-0 bg-transparent px-3.5 pb-1.5 pt-3 text-base leading-relaxed shadow-none focus-visible:ring-0 sm:order-2 sm:col-span-3 sm:min-h-[56px] sm:px-4 sm:py-4 sm:text-sm"
+              rows={1}
+            />
+
+            {/* ===================================================
+                COMPACT ACTION BAR
+                =================================================== */}
+
+            <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-1 sm:contents">
+
+              {/* Left controls */}
+              <div className="flex shrink-0 items-center gap-1 sm:order-3 sm:col-start-1 sm:row-start-3 sm:pb-2 sm:pl-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={
+                    generating ||
+                    disabled ||
+                    attachedFiles.length >= MAX_ATTACHMENTS
                   }
+                  className="h-8 w-8 shrink-0 rounded-lg"
+                  aria-label="Add files or images"
+                  onClick={handleAddFiles}
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
 
-                  setSelectedModel(model ?? null);
-                }}
-              />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={generating || disabled || !selectedModel}
+                  className="h-8 shrink-0 gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground sm:w-8 sm:px-0"
+                  aria-label="Investigate incident"
+                  title={
+                    selectedModel
+                      ? "Investigate incident (RCA)"
+                      : "Select a model to run RCA"
+                  }
+                  onClick={() => setRcaOpen(true)}
+                >
+                  <SearchCheck className="h-4 w-4 shrink-0" />
+                  <span className="sm:hidden">RCA</span>
+                </Button>
 
+                {attachedFiles.length > 0 && (
+                  <span className="ml-0.5 inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                    {attachedFiles.length}/{MAX_ATTACHMENTS}
+                  </span>
+                )}
+
+                <div
+                  aria-hidden="true"
+                  className="hidden h-4 w-px bg-border/70 sm:mx-1 sm:block"
+                />
+              </div>
+
+              {/* Send / Stop button */}
               <Button
                 type="button"
                 size="icon"
@@ -347,7 +366,7 @@ export function ChatComposer({
                     ? onStop
                     : handleSubmit
                 }
-                className="h-8 w-8 shrink-0 rounded-lg"
+                className="h-8 w-8 shrink-0 rounded-lg sm:order-5 sm:col-start-3 sm:row-start-3 sm:mb-2 sm:mr-2"
                 aria-label={
                   generating
                     ? "Stop generating"
@@ -381,7 +400,7 @@ export function ChatComposer({
             DISCLAIMER
             ===================================================== */}
 
-        <p className="mt-2 text-center text-[11px] text-muted-foreground">
+        <p className="mt-2 px-2 text-center text-[10px] leading-4 text-muted-foreground sm:text-[11px]">
           CloudOps AI can make mistakes. Verify critical
           infrastructure information before taking action.
         </p>

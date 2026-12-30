@@ -2,6 +2,7 @@
 
 import {
   CheckCircle2,
+  CircleAlert,
   Eye,
   EyeOff,
   KeyRound,
@@ -29,35 +30,38 @@ import type { AIProvider } from "@/src/lib/types/model";
 interface ModelConnectionDialogProps {
   provider: AIProvider | null;
   configured: boolean;
+  invalid?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onChanged?: () => void;
+  onChanged?: (action?: "saved" | "deleted") => void | Promise<void>;
 }
 
 export function ModelConnectionDialog({
   provider,
   configured,
+  invalid = false,
   open,
   onOpenChange,
   onChanged,
 }: ModelConnectionDialogProps) {
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const isOllama = provider?.id === "ollama";
 
-  const {
-    save,
-    remove,
-    saving,
-    deleting,
-    error,
-  } = useModelTokenActions();
+  const { save, remove, saving, deleting, error } = useModelTokenActions();
 
   if (!provider) {
     return null;
   }
 
   const isBusy = saving || deleting;
+
+  const resetState = () => {
+    setApiKey("");
+    setShowKey(false);
+    setConfirmingDelete(false);
+  };
 
   const handleSave = async () => {
     const trimmedKey = apiKey.trim();
@@ -69,10 +73,8 @@ export function ModelConnectionDialog({
     try {
       await save(provider.id, trimmedKey);
 
-      setApiKey("");
-      setShowKey(false);
-
-      onChanged?.();
+      resetState();
+      await onChanged?.("saved");
       onOpenChange(false);
     } catch {
       // The hook exposes the error for display below.
@@ -87,10 +89,8 @@ export function ModelConnectionDialog({
     try {
       await remove(provider.id);
 
-      setApiKey("");
-      setShowKey(false);
-
-      onChanged?.();
+      resetState();
+      await onChanged?.("deleted");
       onOpenChange(false);
     } catch {
       // The hook exposes the error for display below.
@@ -102,19 +102,17 @@ export function ModelConnectionDialog({
       open={open}
       onOpenChange={(nextOpen) => {
         if (!isBusy) {
-          onOpenChange(nextOpen);
-
           if (!nextOpen) {
-            setApiKey("");
-            setShowKey(false);
+            resetState();
           }
+          onOpenChange(nextOpen);
         }
       }}
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border bg-muted/50">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-muted/50">
               <KeyRound className="h-5 w-5" />
             </div>
 
@@ -141,7 +139,23 @@ export function ModelConnectionDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {configured && (
+          {configured && invalid ? (
+            <div className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-destructive">
+              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+
+              <div>
+                <p className="text-sm font-medium">
+                  {isOllama ? "Endpoint unreachable" : "API key rejected"}
+                </p>
+
+                <p className="text-xs text-destructive/90">
+                  {isOllama
+                    ? "Stored Ollama URL was rejected — enter a replacement URL below."
+                    : "Stored API key was rejected — enter a replacement key below."}
+                </p>
+              </div>
+            </div>
+          ) : configured ? (
             <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
 
@@ -157,7 +171,7 @@ export function ModelConnectionDialog({
                 </p>
               </div>
             </div>
-          )}
+          ) : null}
 
           <div className="space-y-2">
             <label
@@ -176,9 +190,13 @@ export function ModelConnectionDialog({
                 id={`provider-credential-${provider.id}`}
                 type={isOllama ? "url" : showKey ? "text" : "password"}
                 value={apiKey}
-                onChange={(event) =>
-                  setApiKey(event.target.value)
-                }
+                onChange={(event) => setApiKey(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void handleSave();
+                  }
+                }}
                 placeholder={
                   isOllama
                     ? "https://your-tunnel.example.com"
@@ -191,30 +209,26 @@ export function ModelConnectionDialog({
                 spellCheck={false}
                 disabled={isBusy}
                 autoComplete="off"
-                className="h-10 pr-10"
+                className={isOllama ? "h-10" : "h-10 pr-10"}
               />
 
-              {!isOllama && <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                disabled={isBusy || !apiKey}
-                onClick={() =>
-                  setShowKey((current) => !current)
-                }
-                className="absolute right-1 top-1"
-                aria-label={
-                  showKey
-                    ? "Hide API key"
-                    : "Show API key"
-                }
-              >
-                {showKey ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-              </Button>}
+              {!isOllama && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={isBusy || !apiKey}
+                  onClick={() => setShowKey((current) => !current)}
+                  className="absolute top-1 right-1"
+                  aria-label={showKey ? "Hide API key" : "Show API key"}
+                >
+                  {showKey ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </Button>
+              )}
             </div>
 
             <p className="text-xs leading-5 text-muted-foreground">
@@ -231,33 +245,72 @@ export function ModelConnectionDialog({
           )}
 
           {configured && (
-            <div className="border-t pt-4">
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleDelete}
-                className="flex items-center gap-2 text-sm font-medium text-destructive transition-colors hover:text-destructive/80 disabled:pointer-events-none disabled:opacity-50"
-              >
-                {deleting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Trash2 className="h-4 w-4" />
-                )}
+            <div className="rounded-lg border border-destructive/25 bg-destructive/5 p-3">
+              {!confirmingDelete ? (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs font-medium text-destructive">
+                      {isOllama ? "Remove Ollama URL" : "Remove API key"}
+                    </p>
+                    <p className="text-[11px] leading-4 text-muted-foreground">
+                      {isOllama
+                        ? "Disables Ollama until it is configured again."
+                        : "Disables this provider until it is connected again."}
+                    </p>
+                  </div>
 
-                {deleting
-                  ? isOllama
-                    ? "Removing Ollama URL..."
-                    : "Removing API key..."
-                  : isOllama
-                    ? "Remove Ollama URL"
-                    : "Remove API key"}
-              </button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="xs"
+                    disabled={isBusy}
+                    onClick={() => setConfirmingDelete(true)}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Remove
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <p className="text-xs leading-4 text-foreground">
+                    {isOllama ? (
+                      <>
+                        Remove your <span className="font-medium">Ollama</span>{" "}
+                        URL? Models won&apos;t be available until you reconnect.
+                      </>
+                    ) : (
+                      <>
+                        Remove your{" "}
+                        <span className="font-medium">{provider.name}</span> API
+                        key? Models won&apos;t be available until you reconnect.
+                      </>
+                    )}
+                  </p>
 
-              <p className="mt-1 pl-6 text-xs text-muted-foreground">
-                {isOllama
-                  ? "Removing the URL will disable Ollama until it is configured again."
-                  : "Removing the key will disable this provider until it is connected again."}
-              </p>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={isBusy}
+                      onClick={() => setConfirmingDelete(false)}
+                    >
+                      Cancel
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="xs"
+                      disabled={isBusy}
+                      onClick={() => void handleDelete()}
+                    >
+                      {deleting && <Loader2 className="h-3 w-3 animate-spin" />}
+                      {deleting ? "Removing..." : "Confirm remove"}
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -267,21 +320,22 @@ export function ModelConnectionDialog({
             type="button"
             variant="outline"
             disabled={isBusy}
-            onClick={() => onOpenChange(false)}
+            onClick={() => {
+              if (!isBusy) {
+                resetState();
+                onOpenChange(false);
+              }
+            }}
           >
             Cancel
           </Button>
 
           <Button
             type="button"
-            disabled={
-              isBusy || apiKey.trim().length === 0
-            }
-            onClick={handleSave}
+            disabled={isBusy || apiKey.trim().length === 0}
+            onClick={() => void handleSave()}
           >
-            {saving && (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            )}
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
 
             {saving
               ? "Saving..."

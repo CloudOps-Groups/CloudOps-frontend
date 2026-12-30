@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -32,6 +33,11 @@ export function useChats() {
   const [error, setError] = useState<string | null>(
     null,
   );
+  const [messagesError, setMessagesError] = useState<string | null>(
+    null,
+  );
+
+  const openChatRequestRef = useRef(0);
 
   const loadChats = useCallback(async () => {
     try {
@@ -53,33 +59,47 @@ export function useChats() {
 
   const openChat = useCallback(
     async (chatId: string) => {
+      const requestId = ++openChatRequestRef.current;
+
       try {
         setMessagesLoading(true);
-        setError(null);
+        setMessagesError(null);
         setCurrentChatId(chatId);
         setMessages([]);
 
         const result = await getChatMessages(chatId);
 
+        if (requestId !== openChatRequestRef.current) {
+          return;
+        }
+
         setMessages(result);
       } catch (error) {
-        setError(
+        if (requestId !== openChatRequestRef.current) {
+          return;
+        }
+
+        setMessagesError(
           error instanceof Error
             ? error.message
             : "Failed to load chat messages",
         );
         setMessages([]);
       } finally {
-        setMessagesLoading(false);
+        if (requestId === openChatRequestRef.current) {
+          setMessagesLoading(false);
+        }
       }
     },
     [],
   );
 
   const startNewChat = useCallback(() => {
+    openChatRequestRef.current += 1;
     setCurrentChatId(null);
     setMessages([]);
-    setError(null);
+    setMessagesError(null);
+    setMessagesLoading(false);
   }, []);
 
   const ensureChat = useCallback(
@@ -275,6 +295,7 @@ export function useChats() {
     loading,
     messagesLoading,
     error,
+    messagesError,
     loadChats,
     openChat,
     startNewChat,
