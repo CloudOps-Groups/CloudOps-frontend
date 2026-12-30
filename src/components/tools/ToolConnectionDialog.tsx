@@ -1,15 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  KeyRound,
-  Link,
-  Loader2,
-  Trash2,
-} from "lucide-react";
+import { useState } from "react";
+import { Eye, EyeOff, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 
 import { Button } from "@/src/components/ui/button";
-
 import {
   Dialog,
   DialogContent,
@@ -18,11 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/src/components/ui/dialog";
-
 import { Input } from "@/src/components/ui/input";
 import { Label } from "@/src/components/ui/label";
+import { MonogramAvatar } from "@/src/components/ui/monogram-avatar";
 
 import type {
+  ToolConnectionField,
   ToolIntegration,
 } from "@/src/lib/types/tool";
 
@@ -47,39 +42,36 @@ export function ToolConnectionDialog({
   onOpenChange,
   onConnected,
 }: ToolConnectionDialogProps) {
-  const [values, setValues] =
-    useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [visibleFields, setVisibleFields] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
 
-  const [isConnecting, setIsConnecting] =
-    useState(false);
-  const [isDisconnecting, setIsDisconnecting] =
-    useState(false);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const isBusy = isConnecting || isDisconnecting;
 
-  const [error, setError] =
-    useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) {
-      setValues({});
-      setIsConnecting(false);
-      setIsDisconnecting(false);
-      setError(null);
-    }
-  }, [open]);
+  const resetState = () => {
+    setValues({});
+    setVisibleFields({});
+    setConfirmingDisconnect(false);
+    setIsConnecting(false);
+    setIsDisconnecting(false);
+    setError(null);
+  };
 
   if (!tool) {
     return null;
   }
 
-  const fields =
-    tool.connectionSchema?.fields ?? [];
+  const fields = tool.connectionSchema?.fields ?? [];
+  const requiredFields = fields.filter((field) => field.required);
+  const optionalFields = fields.filter((field) => !field.required);
 
-  const updateField = (
-    key: string,
-    value: string,
-  ) => {
+  const updateField = (key: string, value: string) => {
     setValues((current) => ({
       ...current,
       [key]: value,
@@ -88,17 +80,24 @@ export function ToolConnectionDialog({
     setError(null);
   };
 
+  const toggleFieldVisibility = (key: string) => {
+    setVisibleFields((current) => ({
+      ...current,
+      [key]: !current[key],
+    }));
+  };
+
   const handleSubmit = async () => {
+    if (isBusy) {
+      return;
+    }
+
     const missingRequiredField = fields.find(
-      (field) =>
-        field.required &&
-        !values[field.key]?.trim(),
+      (field) => field.required && !values[field.key]?.trim(),
     );
 
     if (missingRequiredField) {
-      setError(
-        `${missingRequiredField.label} is required.`,
-      );
+      setError(`${missingRequiredField.label} is required.`);
       return;
     }
 
@@ -113,17 +112,17 @@ export function ToolConnectionDialog({
       }
 
       await onConnected?.();
-
+      resetState();
       onOpenChange(false);
-    } catch (error) {
+    } catch (err) {
       console.error(
         `Failed to ${mode === "edit" ? "update" : "connect"} ${tool.providerId}:`,
-        error,
+        err,
       );
 
       setError(
-        error instanceof Error
-          ? error.message
+        err instanceof Error
+          ? err.message
           : "Failed to connect the integration.",
       );
     } finally {
@@ -132,22 +131,24 @@ export function ToolConnectionDialog({
   };
 
   const handleDisconnect = async () => {
+    if (isBusy) {
+      return;
+    }
+
     try {
       setIsDisconnecting(true);
       setError(null);
 
       await disconnectTool(tool.providerId);
       await onConnected?.();
+      resetState();
       onOpenChange(false);
-    } catch (error) {
-      console.error(
-        `Failed to disconnect ${tool.providerId}:`,
-        error,
-      );
+    } catch (err) {
+      console.error(`Failed to disconnect ${tool.providerId}:`, err);
 
       setError(
-        error instanceof Error
-          ? error.message
+        err instanceof Error
+          ? err.message
           : `Failed to disconnect ${tool.name}.`,
       );
     } finally {
@@ -155,66 +156,147 @@ export function ToolConnectionDialog({
     }
   };
 
+  const renderField = (field: ToolConnectionField) => {
+    const isSecret = field.type === "password" || Boolean(field.secret);
+    const isVisible = Boolean(visibleFields[field.key]);
+    const fieldValue = values[field.key] ?? "";
+    const inputId = `${tool.providerId}-${field.key}`;
+
+    return (
+      <div key={field.key} className="space-y-2">
+        <Label htmlFor={inputId}>
+          <span>
+            {field.label}
+            {field.required && (
+              <span aria-hidden="true" className="ml-0.5 text-destructive">
+                *
+              </span>
+            )}
+          </span>
+        </Label>
+
+        <div className="relative">
+          <Input
+            id={inputId}
+            type={isSecret && !isVisible ? "password" : "text"}
+            placeholder={`Enter ${field.label.toLowerCase()}`}
+            value={fieldValue}
+            onChange={(event) => updateField(field.key, event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void handleSubmit();
+              }
+            }}
+            disabled={isBusy}
+            required={field.required}
+            aria-required={field.required}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className={isSecret ? "h-10 pr-10" : "h-10"}
+          />
+
+          {isSecret && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={isBusy || !fieldValue}
+              onClick={() => toggleFieldVisibility(field.key)}
+              className="absolute top-1 right-1"
+              aria-label={
+                isVisible ? `Hide ${field.label}` : `Show ${field.label}`
+              }
+            >
+              {isVisible ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(nextOpen) => {
+        if (!isBusy) {
+          if (!nextOpen) {
+            resetState();
+          }
+          onOpenChange(nextOpen);
+        }
+      }}
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg border bg-muted">
-            <Link className="h-5 w-5" />
+          <div className="flex items-start gap-3">
+            <MonogramAvatar
+              id={tool.providerId}
+              name={tool.name}
+              size="lg"
+            />
+
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle>
+                  {mode === "edit"
+                    ? `Update ${tool.name}`
+                    : `Connect ${tool.name}`}
+                </DialogTitle>
+
+                {mode === "edit" && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] leading-none font-medium text-emerald-600 dark:text-emerald-400">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                      aria-hidden="true"
+                    />
+                    Connected
+                  </span>
+                )}
+              </div>
+
+              <DialogDescription>
+                {mode === "edit"
+                  ? `Enter replacement credentials for ${tool.name}. Existing secrets are never shown; all required fields must be entered again.`
+                  : `Configure ${tool.name} so CloudOps AI can use its available tools when investigating your infrastructure.`}
+              </DialogDescription>
+            </div>
           </div>
-
-          <DialogTitle>
-            {mode === "edit"
-              ? `Update ${tool.name} credentials`
-              : `Connect ${tool.name}`}
-          </DialogTitle>
-
-          <DialogDescription>
-            {mode === "edit"
-              ? `Enter replacement credentials for ${tool.name}. Existing secrets are never shown; all required fields must be entered again.`
-              : `Configure ${tool.name} so CloudOps AI can use its available tools when investigating your infrastructure.`}
-          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {fields.map((field) => (
-            <div
-              key={field.key}
-              className="space-y-2"
-            >
-              <Label htmlFor={`${tool.providerId}-${field.key}`}>
-                {field.label}
-              </Label>
+          {requiredFields.length > 0 && (
+            <div className="space-y-4">{requiredFields.map(renderField)}</div>
+          )}
 
-              <Input
-                id={`${tool.providerId}-${field.key}`}
-                type={
-                  field.type === "password" ||
-                  field.secret
-                    ? "password"
-                    : "text"
-                }
-                placeholder={`Enter ${field.label.toLowerCase()}`}
-                value={values[field.key] ?? ""}
-                onChange={(event) =>
-                  updateField(
-                    field.key,
-                    event.target.value,
-                  )
-                }
-                disabled={isBusy}
-                autoComplete="off"
-              />
+          {optionalFields.length > 0 && (
+            <div
+              className={
+                requiredFields.length > 0
+                  ? "space-y-4 border-t border-border/60 pt-4"
+                  : "space-y-4"
+              }
+            >
+              <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                Optional
+              </p>
+
+              <div className="space-y-4">
+                {optionalFields.map(renderField)}
+              </div>
             </div>
-          ))}
+          )}
 
           {fields.length === 0 && (
             <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-              This integration does not require any
-              connection credentials.
+              This integration does not require any connection credentials.
             </div>
           )}
 
@@ -224,52 +306,95 @@ export function ToolConnectionDialog({
             </div>
           )}
 
-          <div className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
-            <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5 text-xs leading-5 text-muted-foreground">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
 
             <span>
-              Credentials are sent directly to the
-              CloudOps backend for secure storage. They
-              are not persisted by this frontend.
+              Credentials are encrypted by the CloudOps backend and never stored
+              by this frontend.
             </span>
           </div>
 
           {mode === "edit" && (
-            <div className="border-t pt-4">
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => void handleDisconnect()}
-                className="flex items-center gap-2 text-sm font-medium text-destructive transition-colors hover:text-destructive/80 disabled:pointer-events-none disabled:opacity-50"
-              >
-                {isDisconnecting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Trash2 className="h-4 w-4" />
-                )}
+            <div className="rounded-lg border border-destructive/25 bg-destructive/5 p-3">
+              {!confirmingDisconnect ? (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs font-medium text-destructive">
+                      Disconnect {tool.name}
+                    </p>
+                    <p className="text-[11px] leading-4 text-muted-foreground">
+                      Disables this integration until it is connected again.
+                    </p>
+                  </div>
 
-                {isDisconnecting
-                  ? `Disconnecting ${tool.name}...`
-                  : `Disconnect ${tool.name}`}
-              </button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="xs"
+                    disabled={isBusy}
+                    onClick={() => setConfirmingDisconnect(true)}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Disconnect
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <p className="text-xs leading-4 text-foreground">
+                    Disconnect <span className="font-medium">{tool.name}</span>?
+                    CloudOps AI will lose access until you reconnect it.
+                  </p>
 
-              <p className="mt-1 pl-6 text-xs text-muted-foreground">
-                Disconnecting will disable this integration until it is connected again.
-              </p>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={isBusy}
+                      onClick={() => setConfirmingDisconnect(false)}
+                    >
+                      Cancel
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="xs"
+                      disabled={isBusy}
+                      onClick={() => void handleDisconnect()}
+                    >
+                      {isDisconnecting && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      {isDisconnecting
+                        ? "Disconnecting..."
+                        : "Confirm disconnect"}
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
 
         <DialogFooter>
           <Button
+            type="button"
             variant="ghost"
-            onClick={() => onOpenChange(false)}
+            onClick={() => {
+              if (!isBusy) {
+                resetState();
+                onOpenChange(false);
+              }
+            }}
             disabled={isBusy}
           >
             Cancel
           </Button>
 
           <Button
+            type="button"
             onClick={() => void handleSubmit()}
             disabled={isBusy}
           >
@@ -278,8 +403,10 @@ export function ToolConnectionDialog({
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 {mode === "edit" ? "Updating..." : "Connecting..."}
               </>
+            ) : mode === "edit" ? (
+              "Update credentials"
             ) : (
-              mode === "edit" ? "Update credentials" : "Connect"
+              "Connect"
             )}
           </Button>
         </DialogFooter>
