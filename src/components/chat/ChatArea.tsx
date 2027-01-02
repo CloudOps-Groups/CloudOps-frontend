@@ -37,6 +37,7 @@ type ChatState = ReturnType<typeof useChats>;
 interface ChatAreaProps {
   chatState: ChatState;
   onNewChatReady?: (resetChat: () => void) => void;
+  onChatCreated?: (chatId: string) => void;
 }
 
 interface ToolActivityItem {
@@ -107,6 +108,7 @@ function getErrorMessage(
 export function ChatArea({
   chatState,
   onNewChatReady,
+  onChatCreated,
 }: ChatAreaProps) {
   const {
     currentChatId,
@@ -401,7 +403,10 @@ export function ChatArea({
       chatPromise = ensureChat(
         request.provider,
         request.model,
-      );
+      ).then((chat) => {
+        onChatCreated?.(chat.id);
+        return chat;
+      });
 
       /*
        * Persist the user's message in the background so
@@ -684,7 +689,10 @@ export function ChatArea({
     setIsGenerating(true);
 
     try {
-      chatPromise = ensureChat(request.provider, request.model);
+      chatPromise = ensureChat(request.provider, request.model).then((chat) => {
+        onChatCreated?.(chat.id);
+        return chat;
+      });
 
       userSavePromise = chatPromise.then((chat) => {
         activeChatId = chat.id;
