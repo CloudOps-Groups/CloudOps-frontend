@@ -173,11 +173,15 @@ export function ToolConnectionDialog({
       setIsTesting(true);
       setError(null);
       setTestResult(null);
+      let authConfig: Record<string, unknown> | undefined = tool.authConfig as Record<string, unknown> | undefined;
+      if (typeof authConfig === "string") {
+        try { authConfig = JSON.parse(authConfig); } catch { authConfig = undefined; }
+      }
       const result = await testCustomMCPConnection({
         id: tool.id,
         mcpUrl: tool.mcpUrl || "",
         authType: tool.authType || "none",
-        authConfig: tool.authConfig as Record<string, unknown> | undefined,
+        authConfig,
         credentials: values,
       });
       const names = result.tools?.slice(0, 5).join(", ");
