@@ -24,11 +24,56 @@ interface CustomConnectorDialogProps {
   onCreated?: () => void | Promise<void>;
 }
 
-const DEFAULT_FORM = {
+type FormState = {
+  name: string;
+  description: string;
+  mcpUrl: string;
+  authType: CustomAuthType;
+  headerName: string;
+  valuePrefix: string;
+};
+
+type AuthField = {
+  key: keyof FormState;
+  label: string;
+  placeholder: string;
+  helpText?: string;
+};
+
+type AuthOption = {
+  value: CustomAuthType;
+  label: string;
+  fields: AuthField[];
+};
+
+const AUTH_OPTIONS: AuthOption[] = [
+  { value: "bearer", label: "Bearer token", fields: [] },
+  { value: "basic", label: "Basic auth (username + password/token)", fields: [] },
+  {
+    value: "custom_header",
+    label: "Custom header",
+    fields: [
+      {
+        key: "headerName",
+        label: "Header name",
+        placeholder: "Authorization",
+      },
+      {
+        key: "valuePrefix",
+        label: "Value prefix (optional)",
+        placeholder: "Sentry-Bearer ",
+        helpText: "For Sentry, use header Authorization and prefix `Sentry-Bearer `.",
+      },
+    ],
+  },
+  { value: "none", label: "No auth", fields: [] },
+];
+
+const DEFAULT_FORM: FormState = {
   name: "",
   description: "",
   mcpUrl: "",
-  authType: "bearer" as CustomAuthType,
+  authType: "bearer",
   headerName: "Authorization",
   valuePrefix: "",
 };
@@ -38,7 +83,7 @@ export function CustomConnectorDialog({
   onOpenChange,
   onCreated,
 }: CustomConnectorDialogProps) {
-  const [form, setForm] = useState(DEFAULT_FORM);
+  const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,20 +95,17 @@ export function CustomConnectorDialog({
     }
   }, [open]);
 
-  const setField = (key: keyof typeof DEFAULT_FORM, value: string) => {
+  const selectedAuth =
+    AUTH_OPTIONS.find((option) => option.value === form.authType) ?? AUTH_OPTIONS[0];
+
+  const setField = (key: keyof FormState, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
     setError(null);
   };
 
   const handleSubmit = async () => {
-    if (!form.name.trim()) {
-      setError("Connector name is required.");
-      return;
-    }
-    if (!form.mcpUrl.trim()) {
-      setError("MCP URL is required.");
-      return;
-    }
+    if (!form.name.trim()) return setError("Connector name is required.");
+    if (!form.mcpUrl.trim()) return setError("MCP URL is required.");
 
     try {
       setIsSaving(true);
@@ -86,11 +128,7 @@ export function CustomConnectorDialog({
       await onCreated?.();
       onOpenChange(false);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to create custom connector.",
-      );
+      setError(err instanceof Error ? err.message : "Failed to create custom connector.");
     } finally {
       setIsSaving(false);
     }
@@ -113,35 +151,17 @@ export function CustomConnectorDialog({
         <div className="space-y-4 py-2">
           <div className="space-y-2">
             <Label htmlFor="custom-name">Name</Label>
-            <Input
-              id="custom-name"
-              value={form.name}
-              onChange={(e) => setField("name", e.target.value)}
-              placeholder="Grafana Prod"
-              disabled={isSaving}
-            />
+            <Input id="custom-name" value={form.name} onChange={(e) => setField("name", e.target.value)} placeholder="Grafana Prod" disabled={isSaving} />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="custom-url">MCP server URL</Label>
-            <Input
-              id="custom-url"
-              value={form.mcpUrl}
-              onChange={(e) => setField("mcpUrl", e.target.value)}
-              placeholder="https://mcp.example.com/mcp"
-              disabled={isSaving}
-            />
+            <Input id="custom-url" value={form.mcpUrl} onChange={(e) => setField("mcpUrl", e.target.value)} placeholder="https://mcp.example.com/mcp" disabled={isSaving} />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="custom-desc">Description (optional)</Label>
-            <Input
-              id="custom-desc"
-              value={form.description}
-              onChange={(e) => setField("description", e.target.value)}
-              placeholder="Production observability MCP"
-              disabled={isSaving}
-            />
+            <Input id="custom-desc" value={form.description} onChange={(e) => setField("description", e.target.value)} placeholder="Production observability MCP" disabled={isSaving} />
           </div>
 
           <div className="space-y-2">
@@ -149,47 +169,31 @@ export function CustomConnectorDialog({
             <select
               id="custom-auth"
               value={form.authType}
-              onChange={(e) =>
-                setField("authType", e.target.value as CustomAuthType)
-              }
+              onChange={(e) => setField("authType", e.target.value as CustomAuthType)}
               disabled={isSaving}
               className="h-9 w-full rounded-md border bg-background px-3 text-sm"
             >
-              <option value="bearer">Bearer token</option>
-              <option value="basic">Basic auth (username + password/token)</option>
-              <option value="custom_header">Custom header</option>
-              <option value="none">No auth</option>
+              {AUTH_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </div>
 
-          {form.authType === "custom_header" && (
-            <>
-              <div className="space-y-2">
-                <Label htmlFor="custom-header-name">Header name</Label>
-                <Input
-                  id="custom-header-name"
-                  value={form.headerName}
-                  onChange={(e) => setField("headerName", e.target.value)}
-                  placeholder="Authorization"
-                  disabled={isSaving}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="custom-header-prefix">Value prefix (optional)</Label>
-                <Input
-                  id="custom-header-prefix"
-                  value={form.valuePrefix}
-                  onChange={(e) => setField("valuePrefix", e.target.value)}
-                  placeholder="Sentry-Bearer "
-                  disabled={isSaving}
-                />
-                <p className="text-xs text-muted-foreground">
-                  For Sentry, use header <code>Authorization</code> and prefix <code>Sentry-Bearer </code>.
-                </p>
-              </div>
-            </>
-          )}
+          {selectedAuth.fields.map((field) => (
+            <div key={field.key} className="space-y-2">
+              <Label htmlFor={`custom-${field.key}`}>{field.label}</Label>
+              <Input
+                id={`custom-${field.key}`}
+                value={form[field.key]}
+                onChange={(e) => setField(field.key, e.target.value)}
+                placeholder={field.placeholder}
+                disabled={isSaving}
+              />
+              {field.helpText && <p className="text-xs text-muted-foreground">{field.helpText}</p>}
+            </div>
+          ))}
 
           {error && (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
