@@ -38,14 +38,39 @@ export interface ToolConnection {
   updatedAt: string;
 }
 
+export type CustomAuthType =
+  | "none"
+  | "bearer"
+  | "basic"
+  | "custom_header";
+
+export interface CustomAuthConfig {
+  headerName?: string;
+  valuePrefix?: string;
+}
+
 export interface ToolIntegration {
   id: string;
   providerId: string;
   name: string;
   description: string;
-  sourceType: ToolSource;
+  sourceType: ToolSource | "mcp_custom";
   connectionSchema: ToolConnectionSchema;
   isEnabled: boolean;
   status: ToolStatus;
   connection: ToolConnection | null;
+  isCustom?: boolean;
+  mcpUrl?: string;
+  authType?: CustomAuthType;
+  authConfig?: CustomAuthConfig;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateCustomIntegrationRequest {
+  name: string;
+  description?: string;
+  mcpUrl: string;
+  authType: CustomAuthType;
+  authConfig?: CustomAuthConfig;
 }
