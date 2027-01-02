@@ -177,12 +177,18 @@ export function ToolConnectionDialog({
       if (typeof authConfig === "string") {
         try { authConfig = JSON.parse(authConfig); } catch { authConfig = undefined; }
       }
+
+      const enteredCredentials = Object.fromEntries(
+        Object.entries(values).filter(([, v]) => typeof v === "string" && v.trim().length > 0),
+      );
+
       const result = await testCustomMCPConnection({
         id: tool.id,
         mcpUrl: tool.mcpUrl || "",
         authType: tool.authType || "none",
         authConfig,
-        credentials: values,
+        credentials: enteredCredentials,
+        useSavedCredentials: Object.keys(enteredCredentials).length === 0,
       });
       const names = result.tools?.slice(0, 5).join(", ");
       setTestResult(
@@ -259,6 +265,11 @@ export function ToolConnectionDialog({
                 Last test: {tool.lastTestStatus && tool.lastTestStatus !== "untested"
                   ? `${tool.lastTestStatus}${typeof tool.lastTestToolCount === "number" ? ` (${tool.lastTestToolCount} tools)` : ""}`
                   : "not tested"}
+              </span>
+            ) : null}
+            {tool.isCustom && tool.connection ? (
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Test uses saved credentials when you leave fields empty.
               </span>
             ) : null}
             {tool.isCustom && tool.authType === "oauth" && (tool.connection?.metadata as any)?.oauthReconnectRequired ? (

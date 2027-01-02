@@ -167,6 +167,7 @@ export async function testCustomMCPConnection(payload: {
   authType: string;
   authConfig?: Record<string, unknown>;
   credentials?: Record<string, string>;
+  useSavedCredentials?: boolean;
 }): Promise<{ ok: boolean; toolCount: number; tools: string[] }> {
   const response = await apiFetch("/api/tools/custom-integrations/test", {
     method: "POST",
