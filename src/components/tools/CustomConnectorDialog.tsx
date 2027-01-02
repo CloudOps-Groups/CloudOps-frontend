@@ -87,7 +87,7 @@ const AUTH_OPTIONS: AuthOption[] = [
 ];
 
 function credentialFieldsForAuth(authType: CustomAuthType): Array<{ key: string; label: string; type: "text" | "password"; required?: boolean }> {
-  if (authType === "bearer") return [{ key: "api_token", label: "API token / Bearer token", type: "password", required: true }];
+  if (authType === "bearer") return [{ key: "access_token", label: "Access token / Bearer token", type: "password", required: true }];
   if (authType === "basic") return [
     { key: "username", label: "Username", type: "text", required: true },
     { key: "password", label: "Password / token", type: "password", required: true },
