@@ -61,6 +61,7 @@ export function ToolConnectionDialog({
   const [isTesting, setIsTesting] = useState(false);
   const [isOAuthStarting, setIsOAuthStarting] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const isBusy = isConnecting || isDisconnecting || isDeleting || isTesting || isOAuthStarting;
 
@@ -76,6 +77,7 @@ export function ToolConnectionDialog({
       setIsTesting(false);
       setIsOAuthStarting(false);
       setTestResult(null);
+      setConfirmDelete(false);
       setError(null);
     }
   }, [open]);
@@ -221,9 +223,6 @@ export function ToolConnectionDialog({
 
   const handleDeleteConnector = async () => {
     if (!tool.isCustom) return;
-    if (!window.confirm(`Delete "${tool.name}"? This will remove the connector and its saved credentials.`)) {
-      return;
-    }
     try {
       setIsDeleting(true);
       setError(null);
@@ -237,6 +236,7 @@ export function ToolConnectionDialog({
           ? error.message
           : `Failed to delete ${tool.name}.`,
       );
+      setConfirmDelete(false);
     } finally {
       setIsDeleting(false);
     }
@@ -373,37 +373,80 @@ export function ToolConnectionDialog({
               </div>
 
               {tool.isCustom && (
-                <div>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleDeleteConnector()}
-                    className="flex items-center gap-2 text-sm font-medium text-destructive transition-colors hover:text-destructive/80 disabled:pointer-events-none disabled:opacity-50"
-                  >
-                    {isDeleting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4" />
-                    )}
-                    {isDeleting ? `Deleting ${tool.name}...` : `Delete connector`}
-                  </button>
-                  <p className="mt-1 pl-6 text-xs text-muted-foreground">
-                    Deletes this custom connector definition and its saved credentials.
-                  </p>
+                <div className="space-y-3">
+                  {!confirmDelete ? (
+                    <div>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setError(null);
+                          setTestResult(null);
+                          setConfirmDelete(true);
+                        }}
+                        className="flex items-center gap-2 text-sm font-medium text-destructive transition-colors hover:text-destructive/80 disabled:pointer-events-none disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Delete connector
+                      </button>
+                      <p className="mt-1 pl-6 text-xs text-muted-foreground">
+                        Deletes this custom connector definition and its saved credentials.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3">
+                      <p className="text-sm font-medium text-destructive">
+                        Delete &quot;{tool.name}&quot;?
+                      </p>
+                      <p className="mt-1 text-xs text-destructive/90">
+                        This will remove the connector and its saved credentials. This action cannot be undone.
+                      </p>
+                      <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isDeleting}
+                          onClick={() => setConfirmDelete(false)}
+                          className="w-full sm:w-auto"
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          disabled={isDeleting}
+                          onClick={() => void handleDeleteConnector()}
+                          className="w-full sm:w-auto"
+                        >
+                          {isDeleting ? (
+                            <>
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              Deleting...
+                            </>
+                          ) : (
+                            "Delete connector"
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:justify-between">
-          <div className="flex gap-2">
+        <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             {tool.isCustom && (
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => void handleTestConnection()}
                 disabled={isBusy}
+                className="w-full sm:w-auto"
               >
                 {isTesting ? (
                   <>
@@ -421,6 +464,7 @@ export function ToolConnectionDialog({
                 variant="secondary"
                 onClick={() => void handleOAuthConnect()}
                 disabled={isBusy}
+                className="w-full sm:w-auto"
               >
                 {isOAuthStarting ? (
                   <>
@@ -433,11 +477,12 @@ export function ToolConnectionDialog({
               </Button>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
           <Button
             variant="ghost"
             onClick={() => onOpenChange(false)}
             disabled={isBusy}
+            className="w-full sm:w-auto"
           >
             Cancel
           </Button>
@@ -445,6 +490,7 @@ export function ToolConnectionDialog({
           <Button
             onClick={() => void handleSubmit()}
             disabled={isBusy}
+            className="w-full sm:w-auto"
           >
             {isConnecting ? (
               <>
