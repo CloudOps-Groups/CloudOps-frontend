@@ -15,13 +15,17 @@ import {
 import { Input } from "@/src/components/ui/input";
 import { Label } from "@/src/components/ui/label";
 
-import { createCustomIntegration } from "@/src/lib/api/tools";
-import type { CustomAuthType } from "@/src/lib/types/tool";
+import {
+  createCustomIntegration,
+  updateCustomIntegration,
+} from "@/src/lib/api/tools";
+import type { CustomAuthType, ToolIntegration } from "@/src/lib/types/tool";
 
 interface CustomConnectorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: () => void | Promise<void>;
+  integration?: ToolIntegration | null; // edit mode when provided
 }
 
 type FormState = {
@@ -53,11 +57,7 @@ const AUTH_OPTIONS: AuthOption[] = [
     value: "custom_header",
     label: "Custom header",
     fields: [
-      {
-        key: "headerName",
-        label: "Header name",
-        placeholder: "Authorization",
-      },
+      { key: "headerName", label: "Header name", placeholder: "Authorization" },
       {
         key: "valuePrefix",
         label: "Value prefix (optional)",
@@ -69,6 +69,42 @@ const AUTH_OPTIONS: AuthOption[] = [
   { value: "none", label: "No auth", fields: [] },
 ];
 
+const PRESETS: Array<{ id: string; label: string; values: Partial<FormState>; note?: string }> = [
+  {
+    id: "grafana",
+    label: "Grafana (MCP)",
+    values: {
+      name: "Grafana",
+      description: "Grafana MCP server",
+      mcpUrl: "https://<your-grafana>/api/plugins/grafana-llm-app/resources/mcp",
+      authType: "bearer",
+    },
+  },
+  {
+    id: "sentry",
+    label: "Sentry (Remote MCP)",
+    values: {
+      name: "Sentry",
+      description: "Sentry MCP server",
+      mcpUrl: "https://mcp.sentry.dev/mcp",
+      authType: "custom_header",
+      headerName: "Authorization",
+      valuePrefix: "Sentry-Bearer ",
+    },
+  },
+  {
+    id: "slack",
+    label: "Slack (Remote MCP)",
+    values: {
+      name: "Slack",
+      description: "Slack MCP server (OAuth required for official remote MCP)",
+      mcpUrl: "https://mcp.slack.com/mcp",
+      authType: "none",
+    },
+    note: "Official Slack remote MCP uses OAuth 2.1 (Phase 7). Use this only for URL/config prep now.",
+  },
+];
+
 const DEFAULT_FORM: FormState = {
   name: "",
   description: "",
@@ -78,28 +114,52 @@ const DEFAULT_FORM: FormState = {
   valuePrefix: "",
 };
 
+function formFromIntegration(integration?: ToolIntegration | null): FormState {
+  if (!integration) return DEFAULT_FORM;
+  return {
+    name: integration.name || "",
+    description: integration.description || "",
+    mcpUrl: integration.mcpUrl || "",
+    authType: (integration.authType as CustomAuthType) || "bearer",
+    headerName: integration.authConfig?.headerName || "Authorization",
+    valuePrefix: integration.authConfig?.valuePrefix || "",
+  };
+}
+
 export function CustomConnectorDialog({
   open,
   onOpenChange,
   onCreated,
+  integration,
 }: CustomConnectorDialogProps) {
+  const isEdit = !!integration;
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [presetNote, setPresetNote] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) {
-      setForm(DEFAULT_FORM);
+    if (open) {
+      setForm(formFromIntegration(integration));
       setIsSaving(false);
       setError(null);
+      setPresetNote(null);
     }
-  }, [open]);
+  }, [open, integration]);
 
   const selectedAuth =
     AUTH_OPTIONS.find((option) => option.value === form.authType) ?? AUTH_OPTIONS[0];
 
   const setField = (key: keyof FormState, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setError(null);
+  };
+
+  const applyPreset = (presetId: string) => {
+    const preset = PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setForm((current) => ({ ...current, ...preset.values }));
+    setPresetNote(preset.note ?? null);
     setError(null);
   };
 
@@ -111,7 +171,7 @@ export function CustomConnectorDialog({
       setIsSaving(true);
       setError(null);
 
-      await createCustomIntegration({
+      const payload = {
         name: form.name.trim(),
         description: form.description.trim() || undefined,
         mcpUrl: form.mcpUrl.trim(),
@@ -123,12 +183,18 @@ export function CustomConnectorDialog({
                 valuePrefix: form.valuePrefix,
               }
             : undefined,
-      });
+      };
+
+      if (isEdit && integration) {
+        await updateCustomIntegration(integration.id, payload);
+      } else {
+        await createCustomIntegration(payload);
+      }
 
       await onCreated?.();
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create custom connector.");
+      setError(err instanceof Error ? err.message : "Failed to save custom connector.");
     } finally {
       setIsSaving(false);
     }
@@ -141,14 +207,34 @@ export function CustomConnectorDialog({
           <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg border bg-muted">
             <Link2 className="h-5 w-5" />
           </div>
-          <DialogTitle>Add custom connector</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit custom connector" : "Add custom connector"}</DialogTitle>
           <DialogDescription>
-            Connect any MCP server by providing its URL and authentication type.
-            Credentials are stored after you connect.
+            {isEdit
+              ? "Update the MCP server URL or auth configuration. Saved credentials remain unless you reconnect."
+              : "Connect any MCP server by providing its URL and authentication type. Credentials are stored after you connect."}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
+          {!isEdit && (
+            <div className="space-y-2">
+              <Label htmlFor="custom-preset">Preset (optional)</Label>
+              <select
+                id="custom-preset"
+                defaultValue=""
+                onChange={(e) => applyPreset(e.target.value)}
+                disabled={isSaving}
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="">Choose a preset...</option>
+                {PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>{preset.label}</option>
+                ))}
+              </select>
+              {presetNote && <p className="text-xs text-amber-600 dark:text-amber-400">{presetNote}</p>}
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="custom-name">Name</Label>
             <Input id="custom-name" value={form.name} onChange={(e) => setField("name", e.target.value)} placeholder="Grafana Prod" disabled={isSaving} />
@@ -174,9 +260,7 @@ export function CustomConnectorDialog({
               className="h-9 w-full rounded-md border bg-background px-3 text-sm"
             >
               {AUTH_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
+                <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
           </div>
@@ -210,11 +294,9 @@ export function CustomConnectorDialog({
             {isSaving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Creating...
+                {isEdit ? "Saving..." : "Creating..."}
               </>
-            ) : (
-              "Create connector"
-            )}
+            ) : isEdit ? "Save changes" : "Create connector"}
           </Button>
         </DialogFooter>
       </DialogContent>

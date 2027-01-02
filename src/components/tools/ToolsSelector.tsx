@@ -83,6 +83,8 @@ export function ToolsSelector() {
     useState<"connect" | "edit">("connect");
   const [isAddDialogOpen, setIsAddDialogOpen] =
     useState(false);
+  const [editIntegration, setEditIntegration] =
+    useState<ToolIntegration | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
 
@@ -242,6 +244,11 @@ export function ToolsSelector() {
                         <span className="font-medium">
                           {tool.name}
                         </span>
+                        {tool.isCustom && (
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            Custom
+                          </span>
+                        )}
 
                         {isConnected ? (
                           <>
@@ -255,9 +262,23 @@ export function ToolsSelector() {
                       </div>
 
                       <div className="truncate text-xs text-muted-foreground">
-                        {tool.description}
+                        {tool.description || (tool.isCustom ? tool.mcpUrl : "")}
                       </div>
                     </div>
+
+                    {tool.isCustom && (
+                      <button
+                        type="button"
+                        className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setEditIntegration(tool);
+                        }}
+                      >
+                        Edit
+                      </button>
+                    )}
 
                     {!isConnected && (
                       <StatusIndicator status={tool.status} />
@@ -293,6 +314,13 @@ export function ToolsSelector() {
       <CustomConnectorDialog
         open={isAddDialogOpen}
         onOpenChange={setIsAddDialogOpen}
+        onCreated={loadTools}
+      />
+
+      <CustomConnectorDialog
+        open={!!editIntegration}
+        onOpenChange={(open) => { if (!open) setEditIntegration(null); }}
+        integration={editIntegration}
         onCreated={loadTools}
       />
     </>
