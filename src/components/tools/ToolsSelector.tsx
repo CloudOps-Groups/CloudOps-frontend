@@ -87,6 +87,7 @@ export function ToolsSelector() {
     useState<ToolIntegration | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
   const loadTools = async () => {
     try {
@@ -108,6 +109,24 @@ export function ToolsSelector() {
 
   useEffect(() => {
     void loadTools();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const oauth = params.get("oauth");
+    const provider = params.get("provider");
+    if (!oauth) return;
+    if (oauth === "success") {
+      setNoticeMessage(provider ? `OAuth connected (${provider}).` : "OAuth connected successfully.");
+      void loadTools();
+    } else if (oauth === "error") {
+      setNoticeMessage("OAuth connection failed. Please try again.");
+    }
+    params.delete("oauth");
+    params.delete("provider");
+    const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
+    window.history.replaceState({}, "", next);
   }, []);
 
   const connectedCount = tools.filter(
@@ -198,6 +217,12 @@ export function ToolsSelector() {
               </button>
             </div>
           </DropdownMenuLabel>
+
+          {noticeMessage && (
+            <div className="mx-1 my-1 rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400">
+              {noticeMessage}
+            </div>
+          )}
 
           <DropdownMenuSeparator />
 
