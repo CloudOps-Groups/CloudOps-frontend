@@ -30,6 +30,7 @@ import {
   connectTool,
   deleteCustomIntegration,
   disconnectTool,
+  testCustomMCPConnection,
   updateTool,
 } from "@/src/lib/api/tools";
 
@@ -56,8 +57,10 @@ export function ToolConnectionDialog({
   const [isDisconnecting, setIsDisconnecting] =
     useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
 
-  const isBusy = isConnecting || isDisconnecting || isDeleting;
+  const isBusy = isConnecting || isDisconnecting || isDeleting || isTesting;
 
   const [error, setError] =
     useState<string | null>(null);
@@ -67,6 +70,9 @@ export function ToolConnectionDialog({
       setValues({});
       setIsConnecting(false);
       setIsDisconnecting(false);
+      setIsDeleting(false);
+      setIsTesting(false);
+      setTestResult(null);
       setError(null);
     }
   }, [open]);
@@ -88,6 +94,7 @@ export function ToolConnectionDialog({
     }));
 
     setError(null);
+    setTestResult(null);
   };
 
   const handleSubmit = async () => {
@@ -154,6 +161,29 @@ export function ToolConnectionDialog({
       );
     } finally {
       setIsDisconnecting(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    if (!tool.isCustom) return;
+    try {
+      setIsTesting(true);
+      setError(null);
+      setTestResult(null);
+      const result = await testCustomMCPConnection({
+        mcpUrl: tool.mcpUrl || "",
+        authType: tool.authType || "none",
+        authConfig: tool.authConfig as Record<string, unknown> | undefined,
+        credentials: values,
+      });
+      const names = result.tools?.slice(0, 5).join(", ");
+      setTestResult(
+        `Connected. ${result.toolCount} tools discovered${names ? `: ${names}` : ""}.`,
+      );
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Failed to test connection.");
+    } finally {
+      setIsTesting(false);
     }
   };
 
@@ -245,6 +275,12 @@ export function ToolConnectionDialog({
             </div>
           )}
 
+          {testResult && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-400">
+              {testResult}
+            </div>
+          )}
+
           {error && (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
               {error}
@@ -308,7 +344,27 @@ export function ToolConnectionDialog({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:justify-between">
+          <div>
+            {tool.isCustom && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleTestConnection()}
+                disabled={isBusy}
+              >
+                {isTesting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Testing...
+                  </>
+                ) : (
+                  "Test connection"
+                )}
+              </Button>
+            )}
+          </div>
+          <div className="flex gap-2">
           <Button
             variant="ghost"
             onClick={() => onOpenChange(false)}
@@ -330,6 +386,7 @@ export function ToolConnectionDialog({
               mode === "edit" ? "Update credentials" : "Connect"
             )}
           </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -140,6 +140,23 @@ export async function createCustomIntegration(
   return data.integration ?? data;
 }
 
+export async function testCustomMCPConnection(payload: {
+  mcpUrl: string;
+  authType: string;
+  authConfig?: Record<string, unknown>;
+  credentials?: Record<string, string>;
+}): Promise<{ ok: boolean; toolCount: number; tools: string[] }> {
+  const response = await apiFetch("/api/tools/custom-integrations/test", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.error || `Failed to test MCP connection (${response.status})`);
+  }
+  return data;
+}
+
 export async function deleteCustomIntegration(id: string): Promise<void> {
   const response = await apiFetch(
     `/api/tools/custom-integrations/${encodeURIComponent(id)}`,
