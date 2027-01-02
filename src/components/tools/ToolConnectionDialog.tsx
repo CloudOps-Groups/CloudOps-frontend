@@ -257,6 +257,11 @@ export function ToolConnectionDialog({
                   : "not tested"}
               </span>
             ) : null}
+            {tool.isCustom && tool.authType === "oauth" && (tool.connection?.metadata as any)?.oauthReconnectRequired ? (
+              <span className="mt-2 block rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-400">
+                OAuth token refresh failed. Reconnect OAuth to continue using this connector.
+              </span>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
 
@@ -400,7 +405,7 @@ export function ToolConnectionDialog({
                     Redirecting...
                   </>
                 ) : (
-                  "Connect with OAuth"
+                  (tool.connection?.metadata as any)?.oauthReconnectRequired ? "Reconnect OAuth" : "Connect with OAuth"
                 )}
               </Button>
             )}
