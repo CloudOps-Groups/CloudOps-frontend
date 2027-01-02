@@ -216,6 +216,9 @@ export function ToolConnectionDialog({
 
   const handleDeleteConnector = async () => {
     if (!tool.isCustom) return;
+    if (!window.confirm(`Delete "${tool.name}"? This will remove the connector and its saved credentials.`)) {
+      return;
+    }
     try {
       setIsDeleting(true);
       setError(null);
