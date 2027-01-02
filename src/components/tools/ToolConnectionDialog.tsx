@@ -30,6 +30,7 @@ import {
   connectTool,
   deleteCustomIntegration,
   disconnectTool,
+  startCustomOAuth,
   testCustomMCPConnection,
   updateTool,
 } from "@/src/lib/api/tools";
@@ -58,9 +59,10 @@ export function ToolConnectionDialog({
     useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
+  const [isOAuthStarting, setIsOAuthStarting] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
 
-  const isBusy = isConnecting || isDisconnecting || isDeleting || isTesting;
+  const isBusy = isConnecting || isDisconnecting || isDeleting || isTesting || isOAuthStarting;
 
   const [error, setError] =
     useState<string | null>(null);
@@ -72,6 +74,7 @@ export function ToolConnectionDialog({
       setIsDisconnecting(false);
       setIsDeleting(false);
       setIsTesting(false);
+      setIsOAuthStarting(false);
       setTestResult(null);
       setError(null);
     }
@@ -171,6 +174,7 @@ export function ToolConnectionDialog({
       setError(null);
       setTestResult(null);
       const result = await testCustomMCPConnection({
+        id: tool.id,
         mcpUrl: tool.mcpUrl || "",
         authType: tool.authType || "none",
         authConfig: tool.authConfig as Record<string, unknown> | undefined,
@@ -184,6 +188,19 @@ export function ToolConnectionDialog({
       setError(error instanceof Error ? error.message : "Failed to test connection.");
     } finally {
       setIsTesting(false);
+    }
+  };
+
+  const handleOAuthConnect = async () => {
+    if (!tool.isCustom) return;
+    try {
+      setIsOAuthStarting(true);
+      setError(null);
+      const { authorizationUrl } = await startCustomOAuth(tool.id, values.client_secret);
+      window.location.href = authorizationUrl;
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Failed to start OAuth flow.");
+      setIsOAuthStarting(false);
     }
   };
 
@@ -231,6 +248,13 @@ export function ToolConnectionDialog({
             {tool.isCustom && tool.mcpUrl ? (
               <span className="mt-2 block break-all text-xs text-muted-foreground">
                 MCP URL: {tool.mcpUrl}
+              </span>
+            ) : null}
+            {tool.isCustom ? (
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Last test: {tool.lastTestStatus && tool.lastTestStatus !== "untested"
+                  ? `${tool.lastTestStatus}${typeof tool.lastTestToolCount === "number" ? ` (${tool.lastTestToolCount} tools)` : ""}`
+                  : "not tested"}
               </span>
             ) : null}
           </DialogDescription>
@@ -345,7 +369,7 @@ export function ToolConnectionDialog({
         </div>
 
         <DialogFooter className="gap-2 sm:justify-between">
-          <div>
+          <div className="flex gap-2">
             {tool.isCustom && (
               <Button
                 type="button"
@@ -360,6 +384,23 @@ export function ToolConnectionDialog({
                   </>
                 ) : (
                   "Test connection"
+                )}
+              </Button>
+            )}
+            {tool.isCustom && tool.authType === "oauth" && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void handleOAuthConnect()}
+                disabled={isBusy}
+              >
+                {isOAuthStarting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Redirecting...
+                  </>
+                ) : (
+                  "Connect with OAuth"
                 )}
               </Button>
             )}

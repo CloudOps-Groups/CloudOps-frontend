@@ -162,6 +162,7 @@ export async function updateCustomIntegration(
 }
 
 export async function testCustomMCPConnection(payload: {
+  id?: string;
   mcpUrl: string;
   authType: string;
   authConfig?: Record<string, unknown>;
@@ -174,6 +175,18 @@ export async function testCustomMCPConnection(payload: {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(data?.error || `Failed to test MCP connection (${response.status})`);
+  }
+  return data;
+}
+
+export async function startCustomOAuth(id: string, clientSecret?: string): Promise<{ authorizationUrl: string }> {
+  const response = await apiFetch(`/api/tools/custom-integrations/${encodeURIComponent(id)}/oauth/start`, {
+    method: "POST",
+    body: JSON.stringify({ clientSecret: clientSecret || undefined }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.error || `Failed to start OAuth flow (${response.status})`);
   }
   return data;
 }
