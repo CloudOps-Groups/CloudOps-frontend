@@ -63,6 +63,10 @@ export interface ToolIntegration {
   mcpUrl?: string;
   authType?: CustomAuthType;
   authConfig?: CustomAuthConfig;
+  lastTestedAt?: string | null;
+  lastTestStatus?: string | null;
+  lastTestToolCount?: number | null;
+  lastTestError?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }

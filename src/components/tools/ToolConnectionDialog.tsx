@@ -171,6 +171,7 @@ export function ToolConnectionDialog({
       setError(null);
       setTestResult(null);
       const result = await testCustomMCPConnection({
+        id: tool.id,
         mcpUrl: tool.mcpUrl || "",
         authType: tool.authType || "none",
         authConfig: tool.authConfig as Record<string, unknown> | undefined,
@@ -231,6 +232,13 @@ export function ToolConnectionDialog({
             {tool.isCustom && tool.mcpUrl ? (
               <span className="mt-2 block break-all text-xs text-muted-foreground">
                 MCP URL: {tool.mcpUrl}
+              </span>
+            ) : null}
+            {tool.isCustom ? (
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Last test: {tool.lastTestStatus && tool.lastTestStatus !== "untested"
+                  ? `${tool.lastTestStatus}${typeof tool.lastTestToolCount === "number" ? ` (${tool.lastTestToolCount} tools)` : ""}`
+                  : "not tested"}
               </span>
             ) : null}
           </DialogDescription>

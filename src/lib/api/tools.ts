@@ -162,6 +162,7 @@ export async function updateCustomIntegration(
 }
 
 export async function testCustomMCPConnection(payload: {
+  id?: string;
   mcpUrl: string;
   authType: string;
   authConfig?: Record<string, unknown>;
