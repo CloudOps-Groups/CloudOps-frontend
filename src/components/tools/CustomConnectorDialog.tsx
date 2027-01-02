@@ -16,7 +16,9 @@ import { Input } from "@/src/components/ui/input";
 import { Label } from "@/src/components/ui/label";
 
 import {
+  connectTool,
   createCustomIntegration,
+  deleteCustomIntegration,
   updateCustomIntegration,
 } from "@/src/lib/api/tools";
 import type { CustomAuthType, ToolIntegration } from "@/src/lib/types/tool";
@@ -82,6 +84,16 @@ const AUTH_OPTIONS: AuthOption[] = [
   },
   { value: "none", label: "No auth", fields: [] },
 ];
+
+function credentialFieldsForAuth(authType: CustomAuthType): Array<{ key: string; label: string; type: "text" | "password"; required?: boolean }> {
+  if (authType === "bearer") return [{ key: "api_token", label: "API token / Bearer token", type: "password", required: true }];
+  if (authType === "basic") return [
+    { key: "username", label: "Username", type: "text", required: true },
+    { key: "password", label: "Password / token", type: "password", required: true },
+  ];
+  if (authType === "custom_header") return [{ key: "header_value", label: "Header value / token", type: "password", required: true }];
+  return [];
+}
 
 const PRESETS: Array<{ id: string; label: string; values: Partial<FormState>; note?: string }> = [
   {
@@ -175,16 +187,20 @@ export function CustomConnectorDialog({
 }: CustomConnectorDialogProps) {
   const isEdit = !!integration;
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
+  const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [presetNote, setPresetNote] = useState<string | null>(null);
+  const [createdIntegration, setCreatedIntegration] = useState<ToolIntegration | null>(null);
 
   useEffect(() => {
     if (open) {
       setForm(formFromIntegration(integration));
+      setCredentials({});
       setIsSaving(false);
       setError(null);
       setPresetNote(null);
+      setCreatedIntegration(null);
     }
   }, [open, integration]);
 
@@ -196,10 +212,16 @@ export function CustomConnectorDialog({
     setError(null);
   };
 
+  const setCredentialField = (key: string, value: string) => {
+    setCredentials((current) => ({ ...current, [key]: value }));
+    setError(null);
+  };
+
   const applyPreset = (presetId: string) => {
     const preset = PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     setForm((current) => ({ ...current, ...preset.values }));
+    setCredentials({});
     setPresetNote(preset.note ?? null);
     setError(null);
   };
@@ -207,6 +229,19 @@ export function CustomConnectorDialog({
   const handleSubmit = async () => {
     if (!form.name.trim()) return setError("Connector name is required.");
     if (!form.mcpUrl.trim()) return setError("MCP URL is required.");
+
+    const credFields = credentialFieldsForAuth(form.authType);
+    for (const field of credFields) {
+      if (field.required && !credentials[field.key]?.trim()) {
+        return setError(`${field.label} is required.`);
+      }
+    }
+    if (form.authType === "oauth") {
+      // OAuth needs redirect flow after creation; just validate config.
+      if (!form.authorizeUrl.trim()) return setError("Authorize URL is required for OAuth.");
+      if (!form.tokenUrl.trim()) return setError("Token URL is required for OAuth.");
+      if (!form.clientId.trim()) return setError("Client ID is required for OAuth.");
+    }
 
     try {
       setIsSaving(true);
@@ -233,10 +268,28 @@ export function CustomConnectorDialog({
             : undefined,
       };
 
+      let target: ToolIntegration | null = integration ?? createdIntegration;
       if (isEdit && integration) {
-        await updateCustomIntegration(integration.id, payload);
+        target = await updateCustomIntegration(integration.id, payload);
+      } else if (!target) {
+        target = await createCustomIntegration(payload);
+        setCreatedIntegration(target);
       } else {
-        await createCustomIntegration(payload);
+        target = await updateCustomIntegration(target.id, payload);
+        setCreatedIntegration(target);
+      }
+
+      // One-step flow: test+connect while saving (for non-OAuth connectors).
+      if (!isEdit && target && form.authType !== "oauth") {
+        const credsToSend = Object.fromEntries(
+          Object.entries(credentials).filter(([, v]) => typeof v === "string" && v.trim().length > 0),
+        );
+        if (form.authType !== "none" || Object.keys(credsToSend).length > 0) {
+          await connectTool(target.providerId, credsToSend);
+        } else {
+          // no-auth connector: still test+save by connecting with empty creds
+          await connectTool(target.providerId, {});
+        }
       }
 
       await onCreated?.();
@@ -327,6 +380,35 @@ export function CustomConnectorDialog({
             </div>
           ))}
 
+          {!isEdit && form.authType !== "oauth" && credentialFieldsForAuth(form.authType).length > 0 && (
+            <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+              <p className="text-sm font-medium">Credentials</p>
+              <p className="text-xs text-muted-foreground">We&apos;ll test the MCP connection and save only if it succeeds.</p>
+              {credentialFieldsForAuth(form.authType).map((field) => (
+                <div key={field.key} className="space-y-2">
+                  <Label htmlFor={`custom-cred-${field.key}`}>{field.label}</Label>
+                  <Input
+                    id={`custom-cred-${field.key}`}
+                    type={field.type}
+                    value={credentials[field.key] ?? ""}
+                    onChange={(e) => setCredentialField(field.key, e.target.value)}
+                    placeholder={`Enter ${field.label.toLowerCase()}`}
+                    disabled={isSaving}
+                    autoComplete="off"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!isEdit && form.authType === "none" && (
+            <p className="text-xs text-muted-foreground">No credentials required. We&apos;ll test the MCP connection when you save.</p>
+          )}
+
+          {!isEdit && form.authType === "oauth" && (
+            <p className="text-xs text-muted-foreground">OAuth connectors are created first, then you connect with OAuth from the connector.</p>
+          )}
+
           {error && (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
               {error}
@@ -342,9 +424,9 @@ export function CustomConnectorDialog({
             {isSaving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                {isEdit ? "Saving..." : "Creating..."}
+                {isEdit ? "Saving..." : (form.authType === "oauth" ? "Creating..." : "Testing & connecting...")}
               </>
-            ) : isEdit ? "Save changes" : "Create connector"}
+            ) : isEdit ? "Save changes" : (form.authType === "oauth" ? "Create connector" : "Save & connect")}
           </Button>
         </DialogFooter>
       </DialogContent>
