@@ -86,7 +86,7 @@ const AUTH_OPTIONS: AuthOption[] = [
 const PRESETS: Array<{ id: string; label: string; values: Partial<FormState>; note?: string }> = [
   {
     id: "grafana",
-    label: "Grafana (MCP)",
+    label: "Grafana (MCP, Bearer)",
     values: {
       name: "Grafana",
       description: "Grafana MCP server",
@@ -95,11 +95,11 @@ const PRESETS: Array<{ id: string; label: string; values: Partial<FormState>; no
     },
   },
   {
-    id: "sentry",
-    label: "Sentry (Remote MCP)",
+    id: "sentry-token",
+    label: "Sentry (Remote MCP, token header)",
     values: {
       name: "Sentry",
-      description: "Sentry MCP server",
+      description: "Sentry MCP server (token/header auth)",
       mcpUrl: "https://mcp.sentry.dev/mcp",
       authType: "custom_header",
       headerName: "Authorization",
@@ -107,15 +107,34 @@ const PRESETS: Array<{ id: string; label: string; values: Partial<FormState>; no
     },
   },
   {
-    id: "slack",
-    label: "Slack (Remote MCP)",
+    id: "sentry-oauth",
+    label: "Sentry (Remote MCP, OAuth)",
+    values: {
+      name: "Sentry (OAuth)",
+      description: "Sentry MCP server with OAuth 2.1",
+      mcpUrl: "https://mcp.sentry.dev/mcp",
+      authType: "oauth",
+      authorizeUrl: "https://mcp.sentry.dev/oauth/authorize",
+      tokenUrl: "https://mcp.sentry.dev/oauth/token",
+      scopes: "",
+      clientId: "",
+    },
+    note: "Set your OAuth Client ID (and secret on connect if required). Callback URL: https://<backend-domain>/api/tools/custom-integrations/oauth/callback",
+  },
+  {
+    id: "slack-oauth",
+    label: "Slack (Remote MCP, OAuth)",
     values: {
       name: "Slack",
-      description: "Slack MCP server (OAuth required for official remote MCP)",
+      description: "Slack MCP server with OAuth 2.1",
       mcpUrl: "https://mcp.slack.com/mcp",
-      authType: "none",
+      authType: "oauth",
+      authorizeUrl: "https://slack.com/oauth/v2/authorize",
+      tokenUrl: "https://slack.com/api/oauth.v2.access",
+      scopes: "",
+      clientId: "",
     },
-    note: "Official Slack remote MCP uses OAuth 2.1 (Phase 7). Use this only for URL/config prep now.",
+    note: "Configure Slack OAuth app + scopes for your MCP setup. Callback URL: https://<backend-domain>/api/tools/custom-integrations/oauth/callback",
   },
 ];
 
