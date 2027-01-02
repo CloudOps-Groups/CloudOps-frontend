@@ -35,6 +35,10 @@ type FormState = {
   authType: CustomAuthType;
   headerName: string;
   valuePrefix: string;
+  authorizeUrl: string;
+  tokenUrl: string;
+  scopes: string;
+  clientId: string;
 };
 
 type AuthField = {
@@ -64,6 +68,16 @@ const AUTH_OPTIONS: AuthOption[] = [
         placeholder: "Sentry-Bearer ",
         helpText: "For Sentry, use header Authorization and prefix `Sentry-Bearer `.",
       },
+    ],
+  },
+  {
+    value: "oauth",
+    label: "OAuth 2.1 (authorization code + PKCE)",
+    fields: [
+      { key: "authorizeUrl", label: "Authorize URL", placeholder: "https://provider.example/oauth/authorize" },
+      { key: "tokenUrl", label: "Token URL", placeholder: "https://provider.example/oauth/token" },
+      { key: "clientId", label: "Client ID", placeholder: "your-client-id" },
+      { key: "scopes", label: "Scopes (optional)", placeholder: "openid profile mcp:read" },
     ],
   },
   { value: "none", label: "No auth", fields: [] },
@@ -112,6 +126,10 @@ const DEFAULT_FORM: FormState = {
   authType: "bearer",
   headerName: "Authorization",
   valuePrefix: "",
+  authorizeUrl: "",
+  tokenUrl: "",
+  scopes: "",
+  clientId: "",
 };
 
 function formFromIntegration(integration?: ToolIntegration | null): FormState {
@@ -123,6 +141,10 @@ function formFromIntegration(integration?: ToolIntegration | null): FormState {
     authType: (integration.authType as CustomAuthType) || "bearer",
     headerName: integration.authConfig?.headerName || "Authorization",
     valuePrefix: integration.authConfig?.valuePrefix || "",
+    authorizeUrl: integration.authConfig?.authorizeUrl || "",
+    tokenUrl: integration.authConfig?.tokenUrl || "",
+    scopes: integration.authConfig?.scopes || "",
+    clientId: integration.authConfig?.clientId || "",
   };
 }
 
@@ -181,6 +203,13 @@ export function CustomConnectorDialog({
             ? {
                 headerName: form.headerName.trim() || "Authorization",
                 valuePrefix: form.valuePrefix,
+              }
+            : form.authType === "oauth"
+            ? {
+                authorizeUrl: form.authorizeUrl.trim(),
+                tokenUrl: form.tokenUrl.trim(),
+                clientId: form.clientId.trim(),
+                scopes: form.scopes.trim() || undefined,
               }
             : undefined,
       };

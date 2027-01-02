@@ -42,11 +42,16 @@ export type CustomAuthType =
   | "none"
   | "bearer"
   | "basic"
-  | "custom_header";
+  | "custom_header"
+  | "oauth";
 
 export interface CustomAuthConfig {
   headerName?: string;
   valuePrefix?: string;
+  authorizeUrl?: string;
+  tokenUrl?: string;
+  scopes?: string;
+  clientId?: string;
 }
 
 export interface ToolIntegration {

@@ -179,6 +179,18 @@ export async function testCustomMCPConnection(payload: {
   return data;
 }
 
+export async function startCustomOAuth(id: string, clientSecret?: string): Promise<{ authorizationUrl: string }> {
+  const response = await apiFetch(`/api/tools/custom-integrations/${encodeURIComponent(id)}/oauth/start`, {
+    method: "POST",
+    body: JSON.stringify({ clientSecret: clientSecret || undefined }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.error || `Failed to start OAuth flow (${response.status})`);
+  }
+  return data;
+}
+
 export async function deleteCustomIntegration(id: string): Promise<void> {
   const response = await apiFetch(
     `/api/tools/custom-integrations/${encodeURIComponent(id)}`,
