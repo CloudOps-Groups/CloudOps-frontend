@@ -101,11 +101,15 @@ export function ToolConnectionDialog({
   };
 
   const handleSubmit = async () => {
-    const missingRequiredField = fields.find(
-      (field) =>
-        field.required &&
-        !values[field.key]?.trim(),
+    const enteredCredentials = Object.fromEntries(
+      Object.entries(values).filter(([, v]) => typeof v === "string" && v.trim().length > 0),
     );
+    const hasEnteredCredentials = Object.keys(enteredCredentials).length > 0;
+    const canUseSavedCredentials = !!tool.isCustom && !!tool.connection && !hasEnteredCredentials;
+
+    const missingRequiredField = canUseSavedCredentials
+      ? undefined
+      : fields.find((field) => field.required && !values[field.key]?.trim());
 
     if (missingRequiredField) {
       setError(
@@ -118,10 +122,11 @@ export function ToolConnectionDialog({
       setIsConnecting(true);
       setError(null);
 
+      const payload = hasEnteredCredentials ? values : {};
       if (mode === "edit") {
-        await updateTool(tool.providerId, values);
+        await updateTool(tool.providerId, payload);
       } else {
-        await connectTool(tool.providerId, values);
+        await connectTool(tool.providerId, payload);
       }
 
       await onConnected?.();
