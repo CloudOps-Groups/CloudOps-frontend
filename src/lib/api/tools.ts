@@ -140,6 +140,27 @@ export async function createCustomIntegration(
   return data.integration ?? data;
 }
 
+export async function updateCustomIntegration(
+  id: string,
+  payload: CreateCustomIntegrationRequest,
+): Promise<ToolIntegration> {
+  const response = await apiFetch(`/api/tools/custom-integrations/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      data?.error ||
+        `Failed to update custom connector (${response.status})`,
+    );
+  }
+
+  return data.integration ?? data;
+}
+
 export async function testCustomMCPConnection(payload: {
   mcpUrl: string;
   authType: string;
