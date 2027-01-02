@@ -28,6 +28,7 @@ interface CustomConnectorDialogProps {
   onOpenChange: (open: boolean) => void;
   onCreated?: () => void | Promise<void>;
   integration?: ToolIntegration | null; // edit mode when provided
+  onEditCredentials?: (integration: ToolIntegration) => void;
 }
 
 type FormState = {
@@ -184,6 +185,7 @@ export function CustomConnectorDialog({
   onOpenChange,
   onCreated,
   integration,
+  onEditCredentials,
 }: CustomConnectorDialogProps) {
   const isEdit = !!integration;
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
@@ -416,18 +418,33 @@ export function CustomConnectorDialog({
           )}
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={isSaving}>
-            Cancel
-          </Button>
-          <Button onClick={() => void handleSubmit()} disabled={isSaving}>
-            {isSaving ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                {isEdit ? "Saving..." : (form.authType === "oauth" ? "Creating..." : "Testing & connecting...")}
-              </>
-            ) : isEdit ? "Save changes" : (form.authType === "oauth" ? "Create connector" : "Save & connect")}
-          </Button>
+        <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+          <div>
+            {isEdit && integration && onEditCredentials && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onEditCredentials(integration)}
+                disabled={isSaving}
+                className="w-full sm:w-auto"
+              >
+                Update credentials
+              </Button>
+            )}
+          </div>
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={isSaving} className="w-full sm:w-auto">
+              Cancel
+            </Button>
+            <Button onClick={() => void handleSubmit()} disabled={isSaving} className="w-full sm:w-auto">
+              {isSaving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {isEdit ? "Saving..." : (form.authType === "oauth" ? "Creating..." : "Testing & connecting...")}
+                </>
+              ) : isEdit ? "Save changes" : (form.authType === "oauth" ? "Create connector" : "Save & connect")}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

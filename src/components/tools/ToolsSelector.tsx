@@ -149,6 +149,10 @@ export function ToolsSelector() {
   };
 
   const handleEdit = (tool: ToolIntegration) => {
+    if (tool.isCustom) {
+      setEditIntegration(tool);
+      return;
+    }
     setDialogMode("edit");
     setSelectedTool(tool);
     setIsDialogOpen(true);
@@ -347,6 +351,12 @@ export function ToolsSelector() {
         onOpenChange={(open) => { if (!open) setEditIntegration(null); }}
         integration={editIntegration}
         onCreated={loadTools}
+        onEditCredentials={(tool) => {
+          setEditIntegration(null);
+          setDialogMode("edit");
+          setSelectedTool(tool);
+          setIsDialogOpen(true);
+        }}
       />
     </>
   );
