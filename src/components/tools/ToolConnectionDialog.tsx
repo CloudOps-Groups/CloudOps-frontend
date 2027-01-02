@@ -277,7 +277,7 @@ export function ToolConnectionDialog({
             ) : null}
             {tool.isCustom && tool.connection ? (
               <span className="mt-1 block text-xs text-muted-foreground">
-                Test uses saved credentials when you leave fields empty.
+                Leave fields empty to reuse saved credentials.
               </span>
             ) : null}
             {tool.isCustom && tool.authType === "oauth" && (tool.connection?.metadata as any)?.oauthReconnectRequired ? (
@@ -329,13 +329,13 @@ export function ToolConnectionDialog({
 
           {testResult && (
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-400">
-              {testResult}
+              {typeof testResult === "string" ? testResult : JSON.stringify(testResult)}
             </div>
           )}
 
           {error && (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-              {error}
+              {typeof error === "string" ? error : "Something went wrong. Please try again."}
             </div>
           )}
 
@@ -440,24 +440,6 @@ export function ToolConnectionDialog({
 
         <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            {tool.isCustom && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleTestConnection()}
-                disabled={isBusy}
-                className="w-full sm:w-auto"
-              >
-                {isTesting ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Testing...
-                  </>
-                ) : (
-                  "Test connection"
-                )}
-              </Button>
-            )}
             {tool.isCustom && tool.authType === "oauth" && (
               <Button
                 type="button"
