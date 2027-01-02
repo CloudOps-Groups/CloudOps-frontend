@@ -1,6 +1,7 @@
 import { apiFetch } from "./client";
 
 import type {
+  CreateCustomIntegrationRequest,
   ToolConnection,
   ToolIntegration,
 } from "@/src/lib/types/tool";
@@ -115,6 +116,42 @@ export async function disconnectTool(
     throw new Error(
       errorBody?.error ||
         `Failed to disconnect ${providerId} (${response.status})`,
+    );
+  }
+}
+
+export async function createCustomIntegration(
+  payload: CreateCustomIntegrationRequest,
+): Promise<ToolIntegration> {
+  const response = await apiFetch("/api/tools/custom-integrations", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      data?.error ||
+        `Failed to create custom connector (${response.status})`,
+    );
+  }
+
+  return data.integration ?? data;
+}
+
+export async function deleteCustomIntegration(id: string): Promise<void> {
+  const response = await apiFetch(
+    `/api/tools/custom-integrations/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      data?.error ||
+        `Failed to delete custom connector (${response.status})`,
     );
   }
 }

@@ -28,6 +28,7 @@ import type {
 
 import {
   connectTool,
+  deleteCustomIntegration,
   disconnectTool,
   updateTool,
 } from "@/src/lib/api/tools";
@@ -54,8 +55,9 @@ export function ToolConnectionDialog({
     useState(false);
   const [isDisconnecting, setIsDisconnecting] =
     useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const isBusy = isConnecting || isDisconnecting;
+  const isBusy = isConnecting || isDisconnecting || isDeleting;
 
   const [error, setError] =
     useState<string | null>(null);
@@ -155,6 +157,26 @@ export function ToolConnectionDialog({
     }
   };
 
+  const handleDeleteConnector = async () => {
+    if (!tool.isCustom) return;
+    try {
+      setIsDeleting(true);
+      setError(null);
+      await deleteCustomIntegration(tool.id);
+      await onConnected?.();
+      onOpenChange(false);
+    } catch (error) {
+      console.error(`Failed to delete ${tool.providerId}:`, error);
+      setError(
+        error instanceof Error
+          ? error.message
+          : `Failed to delete ${tool.name}.`,
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <Dialog
       open={open}
@@ -176,6 +198,11 @@ export function ToolConnectionDialog({
             {mode === "edit"
               ? `Enter replacement credentials for ${tool.name}. Existing secrets are never shown; all required fields must be entered again.`
               : `Configure ${tool.name} so CloudOps AI can use its available tools when investigating your infrastructure.`}
+            {tool.isCustom && tool.mcpUrl ? (
+              <span className="mt-2 block break-all text-xs text-muted-foreground">
+                MCP URL: {tool.mcpUrl}
+              </span>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
 
@@ -235,27 +262,48 @@ export function ToolConnectionDialog({
           </div>
 
           {mode === "edit" && (
-            <div className="border-t pt-4">
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => void handleDisconnect()}
-                className="flex items-center gap-2 text-sm font-medium text-destructive transition-colors hover:text-destructive/80 disabled:pointer-events-none disabled:opacity-50"
-              >
-                {isDisconnecting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Trash2 className="h-4 w-4" />
-                )}
+            <div className="space-y-3 border-t pt-4">
+              <div>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleDisconnect()}
+                  className="flex items-center gap-2 text-sm font-medium text-destructive transition-colors hover:text-destructive/80 disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {isDisconnecting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  {isDisconnecting
+                    ? `Disconnecting ${tool.name}...`
+                    : `Disconnect ${tool.name}`}
+                </button>
+                <p className="mt-1 pl-6 text-xs text-muted-foreground">
+                  Disconnecting will disable this integration until it is connected again.
+                </p>
+              </div>
 
-                {isDisconnecting
-                  ? `Disconnecting ${tool.name}...`
-                  : `Disconnect ${tool.name}`}
-              </button>
-
-              <p className="mt-1 pl-6 text-xs text-muted-foreground">
-                Disconnecting will disable this integration until it is connected again.
-              </p>
+              {tool.isCustom && (
+                <div>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleDeleteConnector()}
+                    className="flex items-center gap-2 text-sm font-medium text-destructive transition-colors hover:text-destructive/80 disabled:pointer-events-none disabled:opacity-50"
+                  >
+                    {isDeleting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                    {isDeleting ? `Deleting ${tool.name}...` : `Delete connector`}
+                  </button>
+                  <p className="mt-1 pl-6 text-xs text-muted-foreground">
+                    Deletes this custom connector definition and its saved credentials.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>

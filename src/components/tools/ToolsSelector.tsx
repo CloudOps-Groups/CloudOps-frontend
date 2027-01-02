@@ -9,6 +9,7 @@ import {
   Loader2,
   Pencil,
   Plug,
+  Plus,
   Wrench,
 } from "lucide-react";
 
@@ -28,6 +29,7 @@ import type { ToolIntegration } from "@/src/lib/types/tool";
 import { getToolIntegrations } from "@/src/lib/api/tools";
 
 import { ToolConnectionDialog } from "./ToolConnectionDialog";
+import { CustomConnectorDialog } from "./CustomConnectorDialog";
 
 function StatusIndicator({
   status,
@@ -79,6 +81,8 @@ export function ToolsSelector() {
     useState(false);
   const [dialogMode, setDialogMode] =
     useState<"connect" | "edit">("connect");
+  const [isAddDialogOpen, setIsAddDialogOpen] =
+    useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
 
@@ -171,12 +175,25 @@ export function ToolsSelector() {
           className="w-80"
         >
           <DropdownMenuLabel>
-            <div className="flex items-center justify-between">
-              <span>DevOps integrations</span>
-
-              <span className="text-xs font-normal text-muted-foreground">
-                {connectedCount} connected
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span>Integrations</span>
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  {connectedCount} connected
+                </span>
+              </div>
+              <button
+                type="button"
+                className="inline-flex h-7 items-center rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsAddDialogOpen(true);
+                }}
+              >
+                <Plus className="mr-1 h-3.5 w-3.5" />
+                Custom
+              </button>
             </div>
           </DropdownMenuLabel>
 
@@ -271,6 +288,12 @@ export function ToolsSelector() {
         open={isDialogOpen}
         onOpenChange={handleDialogChange}
         onConnected={handleConnected}
+      />
+
+      <CustomConnectorDialog
+        open={isAddDialogOpen}
+        onOpenChange={setIsAddDialogOpen}
+        onCreated={loadTools}
       />
     </>
   );
